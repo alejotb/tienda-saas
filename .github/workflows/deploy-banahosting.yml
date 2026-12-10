@@ -1,0 +1,68 @@
+name: Deploy Web to BanaHosting
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  build_and_deploy:
+    name: Build Flutter Web & Deploy to BanaHosting
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Create .env from GitHub Secrets
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          cat <<EOF > .env
+          SUPABASE_URL=${SUPABASE_URL}
+          SUPABASE_ANON_KEY=${SUPABASE_ANON_KEY}
+          GEMINI_API_KEY=${GEMINI_API_KEY}
+          OPENROUTER_API_KEY=${OPENROUTER_API_KEY}
+          TASA_BCV_API_URL=https://ve.dolarapi.com/v1/dolares/oficial
+          EOF
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build Web Release
+        run: flutter build web --release --base-href /
+
+      - name: Stamp build version for auto-refresh
+        run: |
+          python3 -c '
+          import json, pathlib
+          p = pathlib.Path("build/web/version.json")
+          data = json.loads(p.read_text()) if p.exists() else {}
+          data["build_number"] = "${{ github.run_number }}"
+          data["commit"] = "${{ github.sha }}"[:7]
+          p.write_text(json.dumps(data))
+          '
+
+      - name: Deploy build/web to BanaHosting via FTP
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          local-dir: ./build/web/
+          server-dir: ${{ secrets.FTP_TARGET_DIR || 'public_html/' }}
+          dangerous-clean-slate: false
+          exclude: |
+            **/.git*
+            **/.git*/**
+            **/node_modules/**
