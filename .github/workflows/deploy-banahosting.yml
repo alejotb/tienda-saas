@@ -53,6 +53,15 @@ jobs:
           p.write_text(json.dumps(data))
           '
 
+      - name: Normalize FTP target directory
+        id: ftp_dir
+        env:
+          RAW_DIR: ${{ secrets.FTP_TARGET_DIR }}
+        run: |
+          DIR="${RAW_DIR:-public_html/}"
+          [[ "$DIR" != */ ]] && DIR="${DIR}/"
+          echo "target_dir=$DIR" >> "$GITHUB_OUTPUT"
+
       - name: Deploy build/web to BanaHosting via FTP
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
         with:
@@ -60,7 +69,7 @@ jobs:
           username: ${{ secrets.FTP_USERNAME }}
           password: ${{ secrets.FTP_PASSWORD }}
           local-dir: ./build/web/
-          server-dir: ${{ secrets.FTP_TARGET_DIR || 'public_html/' }}
+          server-dir: ${{ steps.ftp_dir.outputs.target_dir }}
           dangerous-clean-slate: false
           exclude: |
             **/.git*
