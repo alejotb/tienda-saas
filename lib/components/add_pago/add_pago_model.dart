@@ -79,7 +79,7 @@ class AddPagoModel extends FlutterFlowModel<AddPagoWidget> {
       bancoEnviado: (bancoDropdownValue != null && bancoDropdownValue != 'Desconocido' && bancoDropdownValue != 'N/A')
           ? bancoDropdownValue!
           : '',
-      bancoRecibido: 'El Baúl de Pandora',
+      bancoRecibido: 'Bottekia',
       montoVes: montoVes,
       tasaAplicada: isPagoMovil ? tasa : 0.0,
       montoUsd: montoUsd,

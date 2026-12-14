@@ -105,7 +105,7 @@ class _MyAppState extends State<MyApp> {
       builder: (context, _) {
         return MaterialApp.router(
           debugShowCheckedModeBanner: false,
-          title: 'BaulPandora',
+          title: 'Bottekia',
           locale: const Locale('es', 'ES'),
           localizationsDelegates: const [
             GlobalMaterialLocalizations.delegate,

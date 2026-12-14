@@ -244,7 +244,7 @@ class _CheckoutFooterActionState extends State<CheckoutFooterAction> {
             'created_at': DateTime.now().toIso8601String(),
             'telefono_emisor': widget.model.pago?.numeroTelefono,
             'banco_emisor': widget.model.pago?.bancoEnviado,
-            'banco_receptor': 'El Baúl de Pandora',
+            'banco_receptor': 'Bottekia',
             'moneda': isPagoMovil ? 'VES' : 'USD',
             'pedido_id': todosLosPedidosIds.isNotEmpty ? todosLosPedidosIds.first : null,
           }).select('id').single();

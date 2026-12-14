@@ -469,12 +469,23 @@ class _StoreRegisterWidgetState extends State<StoreRegisterWidget> {
         title: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Image.asset(
-              Theme.of(context).brightness == Brightness.dark
-                  ? 'assets/images/shop_logo_light@4x.png'
-                  : 'assets/images/shop_logo_dark@4x.png',
-              height: 28.0,
-              fit: BoxFit.contain,
+            ClipRRect(
+              borderRadius: BorderRadius.circular(6.0),
+              child: Image.asset(
+                'assets/images/bottekia_logo.png',
+                width: 28.0,
+                height: 28.0,
+                fit: BoxFit.cover,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              'Bottekia',
+              style: theme.titleMedium.override(
+                fontFamily: 'Inter',
+                fontWeight: FontWeight.w800,
+                color: theme.primaryText,
+              ),
             ),
             const SizedBox(width: 12),
             Container(
