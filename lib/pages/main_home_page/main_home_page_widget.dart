@@ -3,6 +3,7 @@ import 'package:baul_pandora/backend/supabase/supabase.dart';
 import 'package:baul_pandora/services/cart_service.dart';
 import 'package:baul_pandora/services/store_service.dart';
 import 'package:baul_pandora/services/store_theme_service.dart';
+import 'package:baul_pandora/components/legal/legal_links_footer.dart';
 import 'package:baul_pandora/components/top_nav/top_nav_widget.dart';
 import 'package:baul_pandora/flutter_flow/flutter_flow_theme.dart';
 import 'package:baul_pandora/flutter_flow/flutter_flow_util.dart';
@@ -275,6 +276,7 @@ class _MainHomePageWidgetState extends State<MainHomePageWidget> {
                             model: _model,
                           ),
                         ),
+                        const LegalLinksFooter(compact: true),
                       ],
                     ),
                   ),

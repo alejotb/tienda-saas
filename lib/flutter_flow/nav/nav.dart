@@ -268,6 +268,27 @@ GoRouter createRouter(AppStateNotifier appStateNotifier) => GoRouter(
           builder: (context, params) => const ForgotPasswordWidget(),
         ),
         FFRoute(
+          name: LegalDocumentPage.privacyRouteName,
+          path: LegalDocumentPage.privacyRoutePath,
+          builder: (context, params) => const LegalDocumentPage(
+            docType: LegalDocType.privacy,
+          ),
+        ),
+        FFRoute(
+          name: LegalDocumentPage.termsRouteName,
+          path: LegalDocumentPage.termsRoutePath,
+          builder: (context, params) => const LegalDocumentPage(
+            docType: LegalDocType.terms,
+          ),
+        ),
+        FFRoute(
+          name: LegalDocumentPage.securityRouteName,
+          path: LegalDocumentPage.securityRoutePath,
+          builder: (context, params) => const LegalDocumentPage(
+            docType: LegalDocType.security,
+          ),
+        ),
+        FFRoute(
           name: FullCartViewWidget.routeName,
           path: FullCartViewWidget.routePath,
           builder: (context, params) => FullCartViewWidget(

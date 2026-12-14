@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Política de Seguridad — Bottekia</title>
+  <link rel="icon" type="image/png" href="favicon.png">
+  <style>
+    :root { --primary: #4F46E5; --bg: #F8FAFC; --card: #FFFFFF; --text: #0F172A; --muted: #475569; --border: #E2E8F0; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif; background: var(--bg); color: var(--text); line-height: 1.65; }
+    header { background: var(--card); border-bottom: 1px solid var(--border); padding: 16px 24px; }
+    .nav { max-width: 900px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+    .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--text); font-weight: 800; font-size: 20px; }
+    .brand img { width: 32px; height: 32px; border-radius: 8px; }
+    .links { display: flex; gap: 16px; flex-wrap: wrap; font-size: 14px; }
+    .links a { color: var(--muted); text-decoration: none; font-weight: 500; }
+    .links a.active, .links a:hover { color: var(--primary); }
+    main { max-width: 900px; margin: 32px auto; padding: 0 20px 48px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 32px; box-shadow: 0 1px 3px rgba(15,23,42,.05); }
+    h1 { margin-top: 0; font-size: 28px; color: var(--text); }
+    h2 { margin-top: 28px; font-size: 18px; color: var(--primary); }
+    .meta { color: var(--muted); font-size: 14px; margin-bottom: 24px; }
+    ul { padding-left: 20px; }
+    li { margin-bottom: 8px; }
+    footer { text-align: center; color: var(--muted); font-size: 13px; padding: 24px; border-top: 1px solid var(--border); background: var(--card); }
+    footer a { color: var(--primary); text-decoration: none; margin: 0 8px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="nav">
+      <a class="brand" href="/">
+        <img src="icons/Icon-192.png" alt="Bottekia">
+        <span>Bottekia</span>
+      </a>
+      <nav class="links">
+        <a href="/privacidad.html">Privacidad</a>
+        <a href="/terminos.html">Términos y Condiciones</a>
+        <a href="/seguridad.html" class="active">Seguridad</a>
+        <a href="/">Ir a la aplicación</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <article class="card">
+      <h1>Política de Seguridad — Bottekia</h1>
+      <p class="meta">Última actualización: 14 de diciembre de 2026 · Plataforma: <strong>https://bottekia.com</strong></p>
+
+      <p>La seguridad de los comerciantes y compradores es una prioridad en <strong>Bottekia</strong>. Implementamos medidas técnicas y organizativas para proteger la confidencialidad, integridad y disponibilidad de la plataforma.</p>
+
+      <h2>1. Protección de comunicaciones y cuentas</h2>
+      <ul>
+        <li><strong>Cifrado en tránsito:</strong> Todas las conexiones entre el usuario, la aplicación y los servidores se realizan bajo HTTPS/TLS.</li>
+        <li><strong>Autenticación segura:</strong> Las sesiones se gestionan mediante tokens seguros y proveedores certificados como <strong>Google OAuth 2.0</strong> y Supabase Auth, sin almacenar contraseñas en texto plano.</li>
+      </ul>
+
+      <h2>2. Aislamiento multi-tienda y control de acceso</h2>
+      <ul>
+        <li>Cada tienda registrada cuenta con su propio identificador y controles de acceso para que únicamente su dueño autorizado pueda administrar su inventario, pedidos e integraciones.</li>
+        <li>Las claves de integraciones externas se almacenan protegidas y separadas del entorno público de la tienda.</li>
+      </ul>
+
+      <h2>3. Prevención de fraude y uso indebido</h2>
+      <ul>
+        <li>Bottekia puede aplicar validaciones automatizadas y auditoría de inventario/pagos para detectar comprobantes manipulados o actividades sospechosas.</li>
+        <li>Los usuarios deben proteger sus credenciales y verificar siempre los canales oficiales de cada tienda antes de realizar transferencias.</li>
+      </ul>
+
+      <h2>4. Reporte de vulnerabilidades o incidentes</h2>
+      <p>Si detectas alguna vulnerabilidad de seguridad, uso no autorizado o actividad sospechosa dentro de Bottekia, repórtalo de inmediato a <strong>soporte@bottekia.com</strong> para tomar medidas correctivas.</p>
+    </article>
+  </main>
+
+  <footer>
+    © 2026 Bottekia ·
+    <a href="/privacidad.html">Política de Privacidad</a> ·
+    <a href="/terminos.html">Términos y Condiciones</a> ·
+    <a href="/seguridad.html">Política de Seguridad</a>
+  </footer>
+</body>
+</html>

@@ -10,6 +10,7 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:baul_pandora/services/store_service.dart';
+import 'package:baul_pandora/components/legal/legal_links_footer.dart';
 import 'login_page_model.dart';
 export 'login_page_model.dart';
 
@@ -869,7 +870,9 @@ class _LoginPageWidgetState extends State<LoginPageWidget>
                             ),
                           ),
                         ),
-                        const SizedBox(height: 32),
+                        const SizedBox(height: 20),
+                        const LegalLinksFooter(),
+                        const SizedBox(height: 16),
                       ],
                     ),
                   ),

@@ -35,3 +35,4 @@ export 'package:baul_pandora/pages/administracion/admin_pagos_page.dart' show Ad
 export 'package:baul_pandora/pages/administracion/admin_despachos_page.dart' show AdminDespachosPage;
 export 'package:baul_pandora/pages/administracion/admin_inventario_page.dart' show AdminInventarioPage;
 export 'package:baul_pandora/pages/administracion/admin_auditoria_page.dart' show AdminAuditoriaPage;
+export 'package:baul_pandora/pages/legal/legal_document_page.dart' show LegalDocumentPage, LegalDocType;

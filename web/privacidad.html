@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Política de Privacidad — Bottekia</title>
+  <link rel="icon" type="image/png" href="favicon.png">
+  <style>
+    :root { --primary: #4F46E5; --bg: #F8FAFC; --card: #FFFFFF; --text: #0F172A; --muted: #475569; --border: #E2E8F0; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif; background: var(--bg); color: var(--text); line-height: 1.65; }
+    header { background: var(--card); border-bottom: 1px solid var(--border); padding: 16px 24px; }
+    .nav { max-width: 900px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+    .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--text); font-weight: 800; font-size: 20px; }
+    .brand img { width: 32px; height: 32px; border-radius: 8px; }
+    .links { display: flex; gap: 16px; flex-wrap: wrap; font-size: 14px; }
+    .links a { color: var(--muted); text-decoration: none; font-weight: 500; }
+    .links a.active, .links a:hover { color: var(--primary); }
+    main { max-width: 900px; margin: 32px auto; padding: 0 20px 48px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 32px; box-shadow: 0 1px 3px rgba(15,23,42,.05); }
+    h1 { margin-top: 0; font-size: 28px; color: var(--text); }
+    h2 { margin-top: 28px; font-size: 18px; color: var(--primary); }
+    .meta { color: var(--muted); font-size: 14px; margin-bottom: 24px; }
+    ul { padding-left: 20px; }
+    li { margin-bottom: 8px; }
+    footer { text-align: center; color: var(--muted); font-size: 13px; padding: 24px; border-top: 1px solid var(--border); background: var(--card); }
+    footer a { color: var(--primary); text-decoration: none; margin: 0 8px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="nav">
+      <a class="brand" href="/">
+        <img src="icons/Icon-192.png" alt="Bottekia">
+        <span>Bottekia</span>
+      </a>
+      <nav class="links">
+        <a href="/privacidad.html" class="active">Privacidad</a>
+        <a href="/terminos.html">Términos y Condiciones</a>
+        <a href="/seguridad.html">Seguridad</a>
+        <a href="/">Ir a la aplicación</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <article class="card">
+      <h1>Política de Privacidad de Bottekia</h1>
+      <p class="meta">Última actualización: 14 de diciembre de 2026 · Sitio web oficial: <strong>https://bottekia.com</strong></p>
+
+      <p>En <strong>Bottekia</strong> respetamos tu privacidad y protegemos los datos personales que nos confías al usar nuestra plataforma web y aplicación móvil para crear tiendas en línea, gestionar catálogos o realizar compras en las tiendas registradas.</p>
+
+      <h2>1. Información que recopilamos</h2>
+      <ul>
+        <li><strong>Datos de cuenta y autenticación:</strong> Nombre completo, dirección de correo electrónico, foto de perfil (si inicias sesión con Google) e identificador único de usuario.</li>
+        <li><strong>Datos de tiendas y comercios:</strong> Nombre de la tienda, slug/URL, logotipo, teléfono de contacto/WhatsApp, dirección comercial y catálogo de productos publicados por el dueño de la tienda.</li>
+        <li><strong>Datos de pedidos y envíos:</strong> Dirección de entrega, agencia de envío seleccionada, historial de compras/apartados y comprobantes de pago cargados voluntariamente para verificación del comercio.</li>
+        <li><strong>Datos técnicos mínimos:</strong> Preferencias locales (tema claro/oscuro, carrito de compras, tienda activa) almacenadas en el navegador o dispositivo.</li>
+      </ul>
+
+      <h2>2. Uso de Inicio de Sesión con Google (Google Sign-In / OAuth)</h2>
+      <p>Si eliges iniciar sesión mediante <strong>Google</strong>, Bottekia solicita únicamente los permisos básicos de identidad (<code>openid</code>, <code>email</code> y <code>profile</code>):</p>
+      <ul>
+        <li>Utilizamos tu nombre, correo y foto únicamente para crear o autenticar tu cuenta en Bottekia y mostrar tu perfil dentro de la plataforma.</li>
+        <li><strong>No</strong> accedemos a tu Drive, Gmail, contactos ni calendarios, ni vendemos o cedemos tus datos de Google a terceros con fines publicitarios.</li>
+        <li>Puedes revocar el acceso en cualquier momento desde la configuración de tu Cuenta de Google o solicitar la eliminación de tu cuenta en Bottekia.</li>
+      </ul>
+
+      <h2>3. Finalidad del tratamiento de datos</h2>
+      <ul>
+        <li>Permitir el registro, acceso y gestión segura de tu cuenta de usuario o dueño de tienda.</li>
+        <li>Procesar pedidos, apartados, notificaciones de estado y comunicación directa con la tienda seleccionada.</li>
+        <li>Prevenir fraudes, validar comprobantes de pago y hacer cumplir nuestros Términos y Condiciones.</li>
+      </ul>
+
+      <h2>4. Compartición de información</h2>
+      <p>Cuando realizas un pedido en una tienda específica dentro de Bottekia, los datos necesarios para completar la compra (nombre, teléfono, dirección de envío y comprobante de pago) se comparten exclusivamente con el comercio donde realizaste dicho pedido. Bottekia utiliza infraestructura en la nube (como Supabase) bajo estándares de cifrado y control de acceso.</p>
+
+      <h2>5. Retención y derechos del usuario</h2>
+      <p>Conservamos tus datos mientras mantengas una cuenta activa o según sea necesario para cumplir obligaciones legales. Tienes derecho a acceder, rectificar o eliminar tu cuenta y datos personales en cualquier momento desde tu perfil o escribiendo a <strong>soporte@bottekia.com</strong>.</p>
+    </article>
+  </main>
+
+  <footer>
+    © 2026 Bottekia ·
+    <a href="/privacidad.html">Política de Privacidad</a> ·
+    <a href="/terminos.html">Términos y Condiciones</a> ·
+    <a href="/seguridad.html">Política de Seguridad</a>
+  </footer>
+</body>
+</html>
