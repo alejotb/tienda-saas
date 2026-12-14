@@ -20,14 +20,32 @@ class AIProductService {
     }
   }
 
+  static const _definedGeminiKey = String.fromEnvironment('GEMINI_API_KEY');
+  static const _definedGeminiModel = String.fromEnvironment('GEMINI_MODEL');
+
+  String _safeEnv(String key) {
+    try {
+      return dotenv.env[key] ?? '';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  String _getApiKey() =>
+      _definedGeminiKey.isNotEmpty ? _definedGeminiKey : _safeEnv('GEMINI_API_KEY');
+
   Future<Map<String, dynamic>?> analyzeProductImageBytes(List<int> imageBytes) async {
     try {
-      final apiKey = dotenv.env['GEMINI_API_KEY'];
-      if (apiKey == null || apiKey.isEmpty) {
+      final apiKey = _getApiKey();
+      if (apiKey.isEmpty) {
         throw Exception('API Key no configurada');
       }
 
-      final modelName = dotenv.env['GEMINI_MODEL'] ?? 'gemini-3.1-flash-lite';
+      final modelName = _definedGeminiModel.isNotEmpty
+          ? _definedGeminiModel
+          : (_safeEnv('GEMINI_MODEL').isNotEmpty
+              ? _safeEnv('GEMINI_MODEL')
+              : 'gemini-3.1-flash-lite');
       final model = GenerativeModel(
         model: modelName,
         apiKey: apiKey,
@@ -73,8 +91,8 @@ class AIProductService {
   /// Identifies the product from the image to search in the database.
   Future<String?> identifyProductForSearch(List<int> imageBytes) async {
     try {
-      final apiKey = dotenv.env['GEMINI_API_KEY'];
-      if (apiKey == null || apiKey.isEmpty) {
+      final apiKey = _getApiKey();
+      if (apiKey.isEmpty) {
         throw Exception('API Key no configurada en las variables de entorno.');
       }
 

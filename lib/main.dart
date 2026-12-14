@@ -23,8 +23,10 @@ void main() async {
   GoRouter.optionURLReflectsImperativeAPIs = true;
   usePathUrlStrategy();
 
-  // Inicializar DotEnv
-  await dotenv.load(fileName: ".env");
+  // Inicializar DotEnv (en Web puede fallar si el servidor bloquea dotfiles como .env; se usan --dart-define)
+  try {
+    await dotenv.load(fileName: ".env");
+  } catch (_) {}
 
   // 1. Inicializar Supabase
   await SupaFlow.initialize();

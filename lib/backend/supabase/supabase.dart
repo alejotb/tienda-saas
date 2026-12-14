@@ -5,8 +5,22 @@ export 'storage/storage.dart';
 
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 
-String get _kSupabaseUrl => dotenv.env['SUPABASE_URL'] ?? '';
-String get _kSupabaseAnonKey => dotenv.env['SUPABASE_ANON_KEY'] ?? '';
+const String _kDefinedSupabaseUrl = String.fromEnvironment('SUPABASE_URL');
+const String _kDefinedSupabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
+
+String _safeEnv(String key) {
+  try {
+    return dotenv.env[key] ?? '';
+  } catch (_) {
+    return '';
+  }
+}
+
+String get _kSupabaseUrl =>
+    _kDefinedSupabaseUrl.isNotEmpty ? _kDefinedSupabaseUrl : _safeEnv('SUPABASE_URL');
+String get _kSupabaseAnonKey => _kDefinedSupabaseAnonKey.isNotEmpty
+    ? _kDefinedSupabaseAnonKey
+    : _safeEnv('SUPABASE_ANON_KEY');
 
 class SupaFlow {
   SupaFlow._();

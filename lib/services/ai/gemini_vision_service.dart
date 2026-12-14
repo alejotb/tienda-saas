@@ -8,9 +8,27 @@ class GeminiVisionService {
   static final GeminiVisionService instance = GeminiVisionService._internal();
   GeminiVisionService._internal();
 
+  static const _definedGeminiKeys = String.fromEnvironment('GEMINI_API_KEYS');
+  static const _definedGeminiKey = String.fromEnvironment('GEMINI_API_KEY');
+  static const _definedOpenRouterKey = String.fromEnvironment('OPENROUTER_API_KEY');
+  static const _definedGeminiModel = String.fromEnvironment('GEMINI_MODEL');
+
+  String _safeEnv(String key) {
+    try {
+      return dotenv.env[key] ?? '';
+    } catch (_) {
+      return '';
+    }
+  }
+
   List<String> _getGeminiApiKeys() {
-    final rawKeys =
-        dotenv.env['GEMINI_API_KEYS'] ?? dotenv.env['GEMINI_API_KEY'] ?? '';
+    final rawKeys = _definedGeminiKeys.isNotEmpty
+        ? _definedGeminiKeys
+        : (_definedGeminiKey.isNotEmpty
+            ? _definedGeminiKey
+            : (_safeEnv('GEMINI_API_KEYS').isNotEmpty
+                ? _safeEnv('GEMINI_API_KEYS')
+                : _safeEnv('GEMINI_API_KEY')));
     return rawKeys
         .split(',')
         .map((k) => k.trim())
@@ -22,13 +40,20 @@ class GeminiVisionService {
     try {
       print('GeminiVisionService: Iniciando análisis para $imageUrl');
       final apiKeys = _getGeminiApiKeys();
-      final openRouterKey = dotenv.env['OPENROUTER_API_KEY']?.trim();
+      final openRouterKey = (_definedOpenRouterKey.isNotEmpty
+              ? _definedOpenRouterKey
+              : _safeEnv('OPENROUTER_API_KEY'))
+          .trim();
 
-      if (apiKeys.isEmpty && (openRouterKey == null || openRouterKey.isEmpty)) {
+      if (apiKeys.isEmpty && openRouterKey.isEmpty) {
         throw Exception('API Key no configurada');
       }
 
-      final primaryModel = dotenv.env['GEMINI_MODEL'] ?? 'gemini-flash-latest';
+      final primaryModel = _definedGeminiModel.isNotEmpty
+          ? _definedGeminiModel
+          : (_safeEnv('GEMINI_MODEL').isNotEmpty
+              ? _safeEnv('GEMINI_MODEL')
+              : 'gemini-flash-latest');
       final fallbackModels = [
         primaryModel,
         'gemini-flash-latest',
