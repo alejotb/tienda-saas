@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:baul_pandora/backend/supabase/supabase.dart';
 import 'package:baul_pandora/services/store_theme_service.dart';
+import 'package:baul_pandora/services/image_optimizer_service.dart';
 
 class StoreEligibility {
   final bool canCreate;
@@ -99,11 +100,28 @@ class StoreService {
     required String fileType, // 'logo' o 'banner'
   }) async {
     try {
-      final path = '$storeSlug/${fileType}_${DateTime.now().millisecondsSinceEpoch}_$fileName';
-      
-      await SupaFlow.client.storage
-          .from('tiendas_branding')
-          .uploadBinary(path, fileBytes);
+      final maxDim = fileType == 'logo'
+          ? ImageOptimizerService.logoMaxDimension
+          : ImageOptimizerService.bannerMaxDimension;
+      final optimized = await ImageOptimizerService.optimizeImage(
+        fileBytes,
+        fileName: fileName,
+        maxDimension: maxDim,
+      );
+      final baseName = fileName.contains('.')
+          ? fileName.substring(0, fileName.lastIndexOf('.'))
+          : fileName;
+      final path =
+          '$storeSlug/${fileType}_${DateTime.now().millisecondsSinceEpoch}_$baseName.${optimized.extension}';
+
+      await SupaFlow.client.storage.from('tiendas_branding').uploadBinary(
+            path,
+            optimized.bytes,
+            fileOptions: FileOptions(
+              contentType: optimized.contentType,
+              cacheControl: '31536000',
+            ),
+          );
 
       final publicUrl = SupaFlow.client.storage
           .from('tiendas_branding')

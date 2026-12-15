@@ -1,5 +1,6 @@
 import 'package:baul_pandora/app_state.dart';
 import 'package:baul_pandora/backend/supabase/supabase.dart';
+import 'package:baul_pandora/services/image_optimizer_service.dart';
 import 'package:baul_pandora/backend/schema/structs/carrito_struct.dart';
 import 'package:baul_pandora/backend/schema/structs/index.dart';
 import 'package:baul_pandora/auth/supabase_auth/auth_util.dart';
@@ -639,23 +640,29 @@ class CartService {
   Future<String?> uploadPaymentProof(
       dynamic fileOrBytes, String pedidoId) async {
     try {
-      final fileName =
-          'pagos/${pedidoId}_${DateTime.now().millisecondsSinceEpoch}.jpg';
+      Uint8List? rawBytes;
       if (fileOrBytes is Uint8List) {
-        await SupaFlow.client.storage.from('comprobantes').uploadBinary(
-              fileName,
-              fileOrBytes,
-              fileOptions:
-                  const FileOptions(contentType: 'image/jpeg', upsert: true),
-            );
+        rawBytes = fileOrBytes;
       } else if (fileOrBytes is File) {
-        await SupaFlow.client.storage.from('comprobantes').upload(
-              fileName,
-              fileOrBytes,
-              fileOptions:
-                  const FileOptions(contentType: 'image/jpeg', upsert: true),
-            );
+        rawBytes = await fileOrBytes.readAsBytes();
       }
+      if (rawBytes == null) return null;
+
+      final optimized = await ImageOptimizerService.optimizeImage(
+        rawBytes,
+        fileName: 'proof.jpg',
+      );
+      final fileName =
+          'pagos/${pedidoId}_${DateTime.now().millisecondsSinceEpoch}.${optimized.extension}';
+      await SupaFlow.client.storage.from('comprobantes').uploadBinary(
+            fileName,
+            optimized.bytes,
+            fileOptions: FileOptions(
+              contentType: optimized.contentType,
+              cacheControl: '31536000',
+              upsert: true,
+            ),
+          );
       return SupaFlow.client.storage
           .from('comprobantes')
           .getPublicUrl(fileName);

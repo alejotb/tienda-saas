@@ -5,16 +5,37 @@ const SYSTEM_USER_ID = 'eb76cd8e-3803-4727-86c1-a2dc921f199a'; // <--- PONÉ AC�
 
 serve(async (req) => {
   try {
-    // 1. Validar el request
-    const { user_id } = await req.json();
-    if (!user_id) throw new Error('Falta el user_id');
+    const authHeader = req.headers.get('Authorization');
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      return new Response(
+        JSON.stringify({ error: 'No autorizado' }),
+        { headers: { 'Content-Type': 'application/json' }, status: 401 }
+      );
+    }
 
-    // 2. Crear cliente con SERVICE_ROLE_KEY (la Llave Maestra)
-    // Las variables de entorno ya están configuradas en Supabase por defecto
     const supabaseAdmin = createClient(
       Deno.env.get('SUPABASE_URL') ?? '',
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
     );
+
+    const jwt = authHeader.replace('Bearer ', '').trim();
+    const { data: { user: caller }, error: authError } = await supabaseAdmin.auth.getUser(jwt);
+    if (authError || !caller) {
+      return new Response(
+        JSON.stringify({ error: 'Token inválido' }),
+        { headers: { 'Content-Type': 'application/json' }, status: 401 }
+      );
+    }
+
+    // 1. Validar el request y confirmar que solo borra su propia cuenta
+    const { user_id } = await req.json();
+    if (!user_id) throw new Error('Falta el user_id');
+    if (caller.id !== user_id) {
+      return new Response(
+        JSON.stringify({ error: 'Prohibido: no puedes eliminar otra cuenta' }),
+        { headers: { 'Content-Type': 'application/json' }, status: 403 }
+      );
+    }
 
     console.log(`Iniciando proceso de eliminación para: ${user_id}`);
 

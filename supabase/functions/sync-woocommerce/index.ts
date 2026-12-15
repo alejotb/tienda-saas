@@ -27,20 +27,17 @@ serve(async (req: Request) => {
   }
 
   try {
-    const supabaseUrl = Deno.env.get('SUPABASE_URL') || 'https://uzhfziprpmxnelwpczgo.supabase.co'
+    const supabaseUrl = Deno.env.get('SUPABASE_URL') || ''
     const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || ''
-    const defaultAnonKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InV6aGZ6aXBycG14bmVsd3BjemdvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc0MDQ0MDMsImV4cCI6MjA5Mjk4MDQwM30.SqQEt7uS96eTPJdO81aLz6KJPdDX9UCtlzBGRhXeNH8'
-    
-    // Si no hay service key en env, usamos el token provisto o la clave pública
-    const authHeader = req.headers.get('Authorization')
-    const supabase = createClient(
-      supabaseUrl,
-      supabaseServiceKey || (authHeader ? authHeader.replace('Bearer ', '') : defaultAnonKey)
-    )
+    if (!supabaseUrl || !supabaseServiceKey) {
+      throw new Error('Configuración de Supabase incompleta en variables de entorno')
+    }
 
-    const wooBaseUrl = Deno.env.get('WOO_URL') || 'https://elbauldepandora.com/wp-json/wc/v3'
-    const wooKey = Deno.env.get('WOO_KEY') || 'ck_bec5b00c45d00acea2134de6c86b3393f61742e5'
-    const wooSecret = Deno.env.get('WOO_SECRET') || 'cs_41cd506b9f9bfe86ea299bea01f1643756175bc8'
+    const supabase = createClient(supabaseUrl, supabaseServiceKey)
+
+    const wooBaseUrl = Deno.env.get('WOO_URL') || ''
+    const wooKey = Deno.env.get('WOO_KEY') || ''
+    const wooSecret = Deno.env.get('WOO_SECRET') || ''
     const basicAuth = btoa(`${wooKey}:${wooSecret}`)
 
     const wooHeaders = {

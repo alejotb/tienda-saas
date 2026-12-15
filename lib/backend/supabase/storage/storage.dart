@@ -1,4 +1,5 @@
 import 'package:baul_pandora/flutter_flow/upload_data.dart';
+import 'package:baul_pandora/services/image_optimizer_service.dart';
 import '../supabase.dart';
 
 Future<List<String>> uploadSupabaseStorageFiles({
@@ -19,12 +20,32 @@ Future<String> uploadSupabaseStorageFile({
   required SelectedFile selectedFile,
 }) async {
   final storageBucket = SupaFlow.client.storage.from(bucketName);
+  var uploadBytes = selectedFile.bytes;
+  var uploadPath = selectedFile.storagePath;
+  String? contentType;
+
+  if (ImageOptimizerService.isImagePath(uploadPath)) {
+    final optimized = await ImageOptimizerService.optimizeImage(
+      uploadBytes,
+      fileName: uploadPath,
+    );
+    uploadBytes = optimized.bytes;
+    contentType = optimized.contentType;
+    final dotIdx = uploadPath.lastIndexOf('.');
+    if (dotIdx != -1) {
+      uploadPath = '${uploadPath.substring(0, dotIdx)}.${optimized.extension}';
+    }
+  }
+
   await storageBucket.uploadBinary(
-    selectedFile.storagePath,
-    selectedFile.bytes,
-    fileOptions: const FileOptions(contentType: null),
+    uploadPath,
+    uploadBytes,
+    fileOptions: FileOptions(
+      contentType: contentType,
+      cacheControl: '31536000',
+    ),
   );
-  return storageBucket.getPublicUrl(selectedFile.storagePath);
+  return storageBucket.getPublicUrl(uploadPath);
 }
 
 Future deleteSupabaseFileFromPublicUrl(String publicUrl) async {

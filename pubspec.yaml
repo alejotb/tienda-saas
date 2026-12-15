@@ -131,6 +131,7 @@ dependencies:
   qr_flutter: ^4.1.0
   csv: ^6.0.0
   excel: ^4.0.6
+  image: ^4.3.0
 dependency_overrides:
   http: 1.4.0
   rxdart: 0.27.7

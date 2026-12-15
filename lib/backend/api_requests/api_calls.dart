@@ -12,7 +12,7 @@ const _kPrivateApiFunctionName = 'ffPrivateApiCall';
 
 class WooCommerceGroup {
   static String getBaseUrl() =>
-      'https://elbauldepandora.com/wp-json/wc/v3';
+      const String.fromEnvironment('WOO_BASE_URL');
   static Map<String, String> headers = {};
   static WooCommerceFetchCall wooCommerceFetchCall = WooCommerceFetchCall();
 }
@@ -23,14 +23,17 @@ class WooCommerceFetchCall {
     int? page,
   }) async {
     final baseUrl = WooCommerceGroup.getBaseUrl();
-    
+    if (baseUrl.isEmpty) {
+      return const ApiCallResponse({}, {}, 400);
+    }
+
     // Construir los parámetros dinámicamente para omitir 'page' si es nulo
     final Map<String, dynamic> params = {
       'per_page': 100,
       'hide_empty': false,
       'status': "publish",
     };
-    
+
     if (page != null) {
       params['page'] = page;
     }
@@ -39,10 +42,7 @@ class WooCommerceFetchCall {
       callName: 'WooCommerceFetch',
       apiUrl: '$baseUrl/$endpoint',
       callType: ApiCallType.GET,
-      headers: {
-        'Authorization':
-            'Basic Y2tfYmVjNWIwMGM0NWQwMGFjZWEyMTM0ZGU2Yzg2YjMzOTNmNjE3NDJlNTpjc180MWNkNTA2YjlmOWJmZTg2ZWEyOTliZWEwMWYxNjQzNzU2MTc1YmM4',
-      },
+      headers: const {},
       params: params,
       returnBody: true,
       encodeBodyUtf8: false,
@@ -66,16 +66,15 @@ class ActualizarProductosCall {
   "producto_id_input": "${escapeStringForJson(productoIdInput)}",
   "cantidad_sumar": $cantidadSumar
 }''';
+    const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
+    const supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
     return ApiManager.instance.makeApiCall(
       callName: 'actualizarProductos',
-      apiUrl:
-          'https://uzhfziprpmxnelwpczgo.supabase.co/rest/v1/rpc/actualizar_stock',
+      apiUrl: '$supabaseUrl/rest/v1/rpc/actualizar_stock',
       callType: ApiCallType.POST,
       headers: {
-        'apikey':
-            'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InV6aGZ6aXBycG14bmVsd3BjemdvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc0MDQ0MDMsImV4cCI6MjA5Mjk4MDQwM30.SqQEt7uS96eTPJdO81aLz6KJPdDX9UCtlzBGRhXeNH8',
-        'Authorization':
-            'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InV6aGZ6aXBycG14bmVsd3BjemdvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc0MDQ0MDMsImV4cCI6MjA5Mjk4MDQwM30.SqQEt7uS96eTPJdO81aLz6KJPdDX9UCtlzBGRhXeNH8',
+        'apikey': supabaseAnonKey,
+        'Authorization': 'Bearer $supabaseAnonKey',
         'Content-Type': 'application/json',
       },
       params: {},
