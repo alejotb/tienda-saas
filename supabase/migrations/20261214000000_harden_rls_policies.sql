@@ -3,6 +3,20 @@
 -- Ejecutar en Supabase SQL Editor (proyecto oxklenzljlffrlyoavag)
 -- ============================================================================
 
+-- 0. Función auxiliar SECURITY DEFINER para evitar recursión infinita en RLS de usuarios
+CREATE OR REPLACE FUNCTION public.is_super_admin()
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.usuarios
+    WHERE id = auth.uid() AND rol = 'super_admin'
+  );
+$$;
+
 -- 1. Eliminar políticas PERMISSIVE abiertas que anulaban la seguridad
 DROP POLICY IF EXISTS "AllCategorias" ON public.categorias;
 DROP POLICY IF EXISTS "AllPedidos" ON public.pedidos;
@@ -29,11 +43,11 @@ FOR ALL
 TO authenticated
 USING (
   tienda_id IN (SELECT id FROM public.tiendas WHERE dueno_id = auth.uid())
-  OR EXISTS (SELECT 1 FROM public.usuarios WHERE id = auth.uid() AND rol = 'super_admin')
+  OR public.is_super_admin()
 )
 WITH CHECK (
   tienda_id IN (SELECT id FROM public.tiendas WHERE dueno_id = auth.uid())
-  OR EXISTS (SELECT 1 FROM public.usuarios WHERE id = auth.uid() AND rol = 'super_admin')
+  OR public.is_super_admin()
 );
 
 -- 4. Políticas seguras para tiendas (permitir a usuarios autenticados crear su propia tienda)
@@ -44,7 +58,7 @@ FOR INSERT
 TO authenticated
 WITH CHECK (dueno_id = auth.uid());
 
--- 5. Políticas seguras para usuarios (cada usuario ve/edita solo su perfil, sin auto-escalar a super_admin)
+-- 5. Políticas seguras para usuarios (sin recursión infinita y sin auto-escalar rol)
 DROP POLICY IF EXISTS "Usuario lee su propio perfil" ON public.usuarios;
 CREATE POLICY "Usuario lee su propio perfil"
 ON public.usuarios
@@ -52,7 +66,7 @@ FOR SELECT
 TO authenticated
 USING (
   id = auth.uid()
-  OR EXISTS (SELECT 1 FROM public.usuarios u WHERE u.id = auth.uid() AND u.rol = 'super_admin')
+  OR public.is_super_admin()
 );
 
 DROP POLICY IF EXISTS "Usuario crea su propio perfil" ON public.usuarios;
@@ -74,4 +88,14 @@ USING (id = auth.uid())
 WITH CHECK (
   id = auth.uid()
   AND rol IN ('cliente', 'dueno_tienda')
+);
+
+-- 6. Evitar suplantación de cliente_id al crear pedidos (mantiene checkout invitado)
+DROP POLICY IF EXISTS "Clientes pueden crear sus pedidos" ON public.pedidos;
+CREATE POLICY "Clientes pueden crear sus pedidos"
+ON public.pedidos
+FOR INSERT
+TO public
+WITH CHECK (
+  cliente_id IS NULL OR cliente_id = auth.uid()
 );

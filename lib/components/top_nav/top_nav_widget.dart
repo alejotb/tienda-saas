@@ -1,6 +1,3 @@
-import 'dart:async';
-import 'package:baul_pandora/auth/supabase_auth/auth_util.dart';
-import 'package:baul_pandora/services/notification_service.dart';
 import 'package:baul_pandora/components/main_logo/main_logo_widget.dart';
 import 'package:baul_pandora/flutter_flow/flutter_flow_animations.dart';
 import 'package:baul_pandora/flutter_flow/flutter_flow_util.dart';
@@ -27,8 +24,6 @@ class TopNavWidget extends StatefulWidget {
 class _TopNavWidgetState extends State<TopNavWidget>
     with TickerProviderStateMixin {
   late TopNavModel _model;
-  int _unreadCount = 0;
-  StreamSubscription? _notificationSubscription;
 
   final animationsMap = <String, AnimationInfo>{};
 
@@ -42,17 +37,6 @@ class _TopNavWidgetState extends State<TopNavWidget>
   void initState() {
     super.initState();
     _model = createModel(context, () => TopNavModel());
-
-    // Escuchar el contador de notificaciones en tiempo real
-    if (loggedIn) {
-      _notificationSubscription = NotificationService.instance
-          .getUnreadCountStream()
-          .listen((count) {
-        setState(() {
-          _unreadCount = count;
-        });
-      });
-    }
 
     // On component load action.
     SchedulerBinding.instance.addPostFrameCallback((_) async {});
@@ -82,7 +66,6 @@ class _TopNavWidgetState extends State<TopNavWidget>
 
   @override
   void dispose() {
-    _notificationSubscription?.cancel();
     _model.maybeDispose();
     super.dispose();
   }

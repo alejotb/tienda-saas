@@ -27,19 +27,45 @@ serve(async (req: Request) => {
   console.log(`📡 Webhook recibido de WooCommerce: Topic=${topic}, Resource=${resource}, Event=${event}, DeliveryId=${deliveryId}`)
 
   try {
-    const supabaseUrl = Deno.env.get('SUPABASE_URL') || 'https://uzhfziprpmxnelwpczgo.supabase.co'
+    const supabaseUrl = Deno.env.get('SUPABASE_URL') || ''
     const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || ''
-    const defaultAnonKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InV6aGZ6aXBycG14bmVsd3BjemdvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc0MDQ0MDMsImV4cCI6MjA5Mjk4MDQwM30.SqQEt7uS96eTPJdO81aLz6KJPdDX9UCtlzBGRhXeNH8'
-    
-    const authHeader = req.headers.get('Authorization')
-    const supabase = createClient(
-      supabaseUrl,
-      supabaseServiceKey || (authHeader ? authHeader.replace('Bearer ', '') : defaultAnonKey)
-    )
+    if (!supabaseUrl || !supabaseServiceKey) {
+      throw new Error('Configuración de Supabase incompleta en variables de entorno')
+    }
+
+    const supabase = createClient(supabaseUrl, supabaseServiceKey)
+
+    const rawBody = await req.text()
+    const webhookSecret = Deno.env.get('WOO_WEBHOOK_SECRET') || ''
+    const signature = req.headers.get('x-wc-webhook-signature') || ''
+
+    if (webhookSecret) {
+      if (!signature) {
+        return new Response(
+          JSON.stringify({ success: false, error: 'Falta firma de webhook' }),
+          { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 401 }
+        )
+      }
+      const key = await crypto.subtle.importKey(
+        'raw',
+        new TextEncoder().encode(webhookSecret),
+        { name: 'HMAC', hash: 'SHA-256' },
+        false,
+        ['sign']
+      )
+      const mac = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(rawBody))
+      const expected = btoa(String.fromCharCode(...new Uint8Array(mac)))
+      if (expected !== signature) {
+        return new Response(
+          JSON.stringify({ success: false, error: 'Firma de webhook inválida' }),
+          { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 401 }
+        )
+      }
+    }
 
     let body: any = null
     try {
-      body = await req.json()
+      body = rawBody ? JSON.parse(rawBody) : null
     } catch {
       // Body vacío o no parseable
     }
