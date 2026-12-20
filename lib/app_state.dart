@@ -31,9 +31,6 @@ class FFAppState extends ChangeNotifier {
       _invitado = prefs.getBool('ff_invitado') ?? false;
     });
     _safeInit(() {
-      _isAdmin = prefs.getBool('ff_isAdmin') ?? false;
-    });
-    _safeInit(() {
       _forceLocalDB = prefs.getBool('ff_forceLocalDB') ?? false;
     });
     _safeInit(() {
@@ -143,7 +140,6 @@ class FFAppState extends ChangeNotifier {
   bool get isAdmin => _isAdmin;
   set isAdmin(bool value) {
     _isAdmin = value;
-    prefs.setBool('ff_isAdmin', value);
   }
 
   bool _forceLocalDB = false;
@@ -381,7 +377,7 @@ class FFAppState extends ChangeNotifier {
     prefs.setBool('ff_invitado', false);
 
     isAdmin = false;
-    prefs.setBool('ff_isAdmin', false);
+    prefs.remove('ff_isAdmin');
 
     guestUuid = '';
     prefs.setString('ff_guestUuid', '');

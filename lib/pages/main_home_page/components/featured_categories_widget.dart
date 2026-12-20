@@ -20,10 +20,17 @@ class FeaturedCategoriesWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = FlutterFlowTheme.of(context);
+    final activeStoreId = FFAppState().activeStoreId.trim();
+    if (activeStoreId.isEmpty) {
+      return const SizedBox.shrink();
+    }
 
     return FutureBuilder<List<CategoriasRow>>(
       future: CategoriasTable().queryRows(
-        queryFn: (q) => q.eq('destacada', true),
+        queryFn: (q) => q
+            .eq('tienda_id', activeStoreId)
+            .eq('activo', true)
+            .eq('destacada', true),
       ),
       builder: (context, snapshot) {
         if (snapshot.hasError) {

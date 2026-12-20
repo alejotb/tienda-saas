@@ -9,14 +9,28 @@ Future<User?> emailSignInFunc(
   return res.user;
 }
 
+Future<AuthResponse> emailSignUpWithResponse(
+  String email,
+  String password, {
+  Map<String, dynamic>? data,
+  String? emailRedirectTo,
+}) async {
+  return SupaFlow.client.auth.signUp(
+    email: email.trim(),
+    password: password,
+    data: data,
+    emailRedirectTo: emailRedirectTo,
+  );
+}
+
 Future<User?> emailCreateAccountFunc(
   String email,
   String password, [
   Map<String, dynamic>? data,
 ]) async {
-  final AuthResponse res = await SupaFlow.client.auth.signUp(
-    email: email,
-    password: password,
+  final AuthResponse res = await emailSignUpWithResponse(
+    email,
+    password,
     data: data,
   );
 

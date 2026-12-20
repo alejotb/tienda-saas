@@ -83,9 +83,7 @@ class ProfileSettingsList extends StatelessWidget {
                   _showLanguageModal(context);
                 },
               ),
-              if (FFAppState().activeStoreId.isNotEmpty ||
-                  (AppStateNotifier.instance.currentUserRow?.isAdmin ?? false) ||
-                  FFAppState().isAdmin) ...[
+              if (AppStateNotifier.instance.hasAdminAccess) ...[
                 Divider(height: 1.0, thickness: 1.0, color: FlutterFlowTheme.of(context).alternate),
                 _buildSettingsItem(
                   context,
@@ -145,6 +143,16 @@ class ProfileSettingsList extends StatelessWidget {
                 text: 'Política de Seguridad',
                 onTap: () => context.pushNamed('seguridad'),
               ),
+              if (loggedIn) ...[
+                Divider(height: 1.0, thickness: 1.0, color: FlutterFlowTheme.of(context).alternate),
+                _buildSettingsItem(
+                  context,
+                  icon: const Icon(Icons.delete_forever_outlined, color: Colors.red, size: 24.0),
+                  text: 'Eliminar mi cuenta',
+                  textColor: Colors.red,
+                  onTap: () => _confirmDeleteAccount(context),
+                ),
+              ],
             ],
           ),
         ),
@@ -175,10 +183,46 @@ class ProfileSettingsList extends StatelessWidget {
     );
   }
 
+  Future<void> _confirmDeleteAccount(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        title: const Text('Eliminar cuenta permanentemente'),
+        content: const Text(
+          'Esta acción eliminará tu cuenta y tus datos personales de forma irreversible. ¿Deseas continuar?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Sí, eliminar mi cuenta'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true && context.mounted) {
+      GoRouter.of(context).prepareAuthEvent();
+      await authManager.deleteUser(context);
+      if (context.mounted && !loggedIn) {
+        GoRouter.of(context).clearRedirectLocation();
+        onSignOut();
+      }
+    }
+  }
+
   Widget _buildSettingsItem(
     BuildContext context, {
     required Widget icon,
     required String text,
+    Color? textColor,
     VoidCallback? onTap,
   }) {
     return InkWell(
@@ -191,10 +235,19 @@ class ProfileSettingsList extends StatelessWidget {
             Expanded(
               child: Padding(
                 padding: const EdgeInsetsDirectional.fromSTEB(12.0, 0.0, 0.0, 0.0),
-                child: Text(text, style: FlutterFlowTheme.of(context).bodyLarge),
+                child: Text(
+                  text,
+                  style: textColor != null
+                      ? FlutterFlowTheme.of(context).bodyLarge.override(
+                            fontFamily: FlutterFlowTheme.of(context).bodyLargeFamily,
+                            color: textColor,
+                            letterSpacing: 0.0,
+                          )
+                      : FlutterFlowTheme.of(context).bodyLarge,
+                ),
               ),
             ),
-            Icon(Icons.chevron_right_rounded, color: FlutterFlowTheme.of(context).secondaryText, size: 24.0),
+            Icon(Icons.chevron_right_rounded, color: textColor ?? FlutterFlowTheme.of(context).secondaryText, size: 24.0),
           ],
         ),
       ),

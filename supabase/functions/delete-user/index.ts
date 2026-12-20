@@ -1,84 +1,141 @@
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
+import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
-const SYSTEM_USER_ID = 'eb76cd8e-3803-4727-86c1-a2dc921f199a'; // <--- PONÉ ACÁ EL UUID
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers":
+    "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
 
-serve(async (req) => {
+serve(async (req: Request) => {
+  if (req.method === "OPTIONS") {
+    return new Response(null, { headers: corsHeaders, status: 204 });
+  }
+
   try {
-    const authHeader = req.headers.get('Authorization');
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    const authHeader = req.headers.get("Authorization");
+    if (!authHeader || !authHeader.startsWith("Bearer ")) {
       return new Response(
-        JSON.stringify({ error: 'No autorizado' }),
-        { headers: { 'Content-Type': 'application/json' }, status: 401 }
+        JSON.stringify({ error: "No autorizado" }),
+        {
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+          status: 401,
+        },
       );
     }
 
     const supabaseAdmin = createClient(
-      Deno.env.get('SUPABASE_URL') ?? '',
-      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
+      Deno.env.get("SUPABASE_URL") ?? "",
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
     );
 
-    const jwt = authHeader.replace('Bearer ', '').trim();
-    const { data: { user: caller }, error: authError } = await supabaseAdmin.auth.getUser(jwt);
+    const jwt = authHeader.replace("Bearer ", "").trim();
+    const {
+      data: { user: caller },
+      error: authError,
+    } = await supabaseAdmin.auth.getUser(jwt);
     if (authError || !caller) {
       return new Response(
-        JSON.stringify({ error: 'Token inválido' }),
-        { headers: { 'Content-Type': 'application/json' }, status: 401 }
+        JSON.stringify({ error: "Token inválido" }),
+        {
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+          status: 401,
+        },
       );
     }
 
-    // 1. Validar el request y confirmar que solo borra su propia cuenta
-    const { user_id } = await req.json();
-    if (!user_id) throw new Error('Falta el user_id');
-    if (caller.id !== user_id) {
+    const body = await req.json().catch(() => ({}));
+    const userId = String(body?.user_id || caller.id).trim();
+    if (caller.id !== userId) {
       return new Response(
-        JSON.stringify({ error: 'Prohibido: no puedes eliminar otra cuenta' }),
-        { headers: { 'Content-Type': 'application/json' }, status: 403 }
+        JSON.stringify({ error: "Prohibido: no puedes eliminar otra cuenta" }),
+        {
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+          status: 403,
+        },
       );
     }
 
-    console.log(`Iniciando proceso de eliminación para: ${user_id}`);
+    console.log(`Iniciando proceso de eliminación para: ${userId}`);
 
-    // 3. PRESERVAR: Mover pedidos pagados/apartados al Usuario Sistema
-    const { error: updateError } = await supabaseAdmin
-      .from('pedidos')
-      .update({ user_id: SYSTEM_USER_ID })
-      .eq('user_id', user_id)
-      .neq('status', 'carrito');
+    // Verificar si el usuario posee tiendas activas para evitar errores FK inesperados
+    const { data: ownedStores } = await supabaseAdmin
+      .from("tiendas")
+      .select("id")
+      .eq("dueno_id", userId)
+      .eq("activa", true);
 
-    if (updateError) throw updateError;
+    if (ownedStores && ownedStores.length > 0) {
+      await supabaseAdmin
+        .from("tiendas")
+        .update({ activa: false })
+        .eq("dueno_id", userId);
+    }
 
-    // 4. LIMPIAR: Borrar pedidos que sean solo carritos
-    const { error: deleteCartError } = await supabaseAdmin
-      .from('pedidos')
+    // 1. Anonimizar pedidos históricos preservando contabilidad de la tienda
+    const { error: updateOrdersErr } = await supabaseAdmin
+      .from("pedidos")
+      .update({
+        cliente_id: null,
+        nombre_cliente: "Usuario eliminado",
+        email_cliente: null,
+        telefono_cliente: null,
+      })
+      .eq("cliente_id", userId)
+      .neq("status", "carrito");
+
+    if (updateOrdersErr) throw updateOrdersErr;
+
+    // 2. Eliminar carritos temporales del usuario
+    const { error: deleteCartErr } = await supabaseAdmin
+      .from("pedidos")
       .delete()
-      .eq('user_id', user_id)
-      .eq('status', 'carrito');
+      .eq("cliente_id", userId)
+      .eq("status", "carrito");
 
-    if (deleteCartError) throw deleteCartError;
+    if (deleteCartErr) throw deleteCartErr;
 
-    // 5. BORRAR PERFIL: Eliminar de la tabla public.usuarios
+    // 3. Limpiar membresías y notificaciones del usuario
+    await supabaseAdmin
+      .from("tienda_miembros")
+      .delete()
+      .eq("usuario_id", userId);
+    await supabaseAdmin
+      .from("notificaciones_usuario")
+      .delete()
+      .eq("user_id", userId);
+
+    // 4. Eliminar perfil en public.usuarios
     const { error: deleteProfileError } = await supabaseAdmin
-      .from('usuarios')
+      .from("usuarios")
       .delete()
-      .eq('id', user_id);
+      .eq("id", userId);
 
     if (deleteProfileError) throw deleteProfileError;
 
-    // 6. BORRAR CUENTA: Eliminar de auth.users (requiere admin)
-    const { error: deleteAuthError } = await supabaseAdmin.auth.admin.deleteUser(user_id);
+    // 5. Eliminar cuenta en auth.users
+    const { error: deleteAuthError } =
+      await supabaseAdmin.auth.admin.deleteUser(userId);
 
     if (deleteAuthError) throw deleteAuthError;
 
     return new Response(
-      JSON.stringify({ message: 'Usuario eliminado y datos preservados correctamente' }),
-      { headers: { 'Content-Type': 'application/json' }, status: 200 }
+      JSON.stringify({
+        message: "Usuario eliminado y datos preservados correctamente",
+      }),
+      {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        status: 200,
+      },
     );
-
-  } catch (error) {
+  } catch (error: any) {
     return new Response(
-      JSON.stringify({ error: error.message }),
-      { headers: { 'Content-Type': 'application/json' }, status: 400 }
+      JSON.stringify({ error: error?.message || "Error eliminando usuario" }),
+      {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        status: 400,
+      },
     );
   }
-})
+});

@@ -18,8 +18,7 @@ class NavButtonsWidget extends StatelessWidget {
     return ListenableBuilder(
       listenable: AppStateNotifier.instance,
       builder: (context, _) {
-        final hasStore = AppStateNotifier.instance.hasStore;
-        final isAdmin = (AppStateNotifier.instance.currentUserRow?.isAdmin ?? false) || FFAppState().isAdmin || hasStore;
+        final isAdmin = AppStateNotifier.instance.hasAdminAccess;
 
         if (!responsiveVisibility(context: context, phone: false, tablet: false)) {
           return const SizedBox.shrink();
@@ -39,8 +38,8 @@ class NavButtonsWidget extends StatelessWidget {
           return Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (StoreThemeService.instance.currentStore == null && FFAppState().activeStoreId.isEmpty)
-                if (StoreThemeService.instance.currentStore == null && FFAppState().activeStoreId.isEmpty)
+              if (StoreThemeService.instance.currentStore == null &&
+                  FFAppState().activeStoreId.isEmpty)
                 _buildButton(context, '💼 Crea tu Tienda', StoreRegisterWidget.routeName, isHighlight: true),
               _buildButton(context, 'Mis ordenes', MainOrderHistoryWidget.routeName),
               _buildButton(context, 'Favoritos', MainFavoritesWidget.routeName),

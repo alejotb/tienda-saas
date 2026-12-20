@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:baul_pandora/flutter_flow/flutter_flow_theme.dart';
+import 'package:baul_pandora/flutter_flow/nav/nav.dart';
 import 'package:baul_pandora/services/store_service.dart';
 import 'package:baul_pandora/services/store_theme_service.dart';
 import 'package:baul_pandora/backend/supabase/supabase.dart';
@@ -36,6 +37,7 @@ class _AdminSubscriptionViewState extends State<AdminSubscriptionView> {
             .from('productos')
             .select('id')
             .eq('tienda_id', store.id)
+            .eq('activo', true)
             .eq('es_variacion', false)
             .count(CountOption.exact);
         _productsCount = countRes.count;
@@ -47,18 +49,26 @@ class _AdminSubscriptionViewState extends State<AdminSubscriptionView> {
     }
   }
 
-  Future<void> _togglePlan(String targetPlan) async {
+  Future<void> _handlePlanAction(String targetPlan) async {
     if (_store == null || _isUpdatingPlan) return;
 
     final isUpgrading = targetPlan == 'pro';
+    final isSuperAdmin = AppStateNotifier.instance.isSuperAdmin;
+
+    // Solo los Super Admin de Bottekia pueden activar/cambiar el plan directamente.
+    // Los dueños de tienda envían una solicitud formal para verificación de pago.
+    if (!isSuperAdmin) {
+      await _showUpgradeRequestDialog(isUpgrading: isUpgrading);
+      return;
+    }
 
     final confirm = await showDialog<bool>(
       context: context,
       builder: (dialogCtx) => AlertDialog(
-        title: Text(isUpgrading ? '👑 Activar Plan Pro' : 'Cambiar a Plan Gratuito'),
+        title: Text(isUpgrading ? '👑 Activar Plan Pro (Super Admin)' : 'Cambiar a Plan Gratuito'),
         content: Text(isUpgrading
-            ? '¿Deseas activar el Plan Pro para "${_store!.nombre}"? Obtendrás productos ilimitados, dominio propio y cero publicidad.'
-            : '¿Deseas cambiar al Plan Gratuito? Recuerda que el catálogo estará limitado a 100 productos.'),
+            ? '¿Deseas activar el Plan Pro para "${_store!.nombre}"?'
+            : '¿Deseas cambiar "${_store!.nombre}" al Plan Gratuito?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogCtx).pop(false),
@@ -70,7 +80,7 @@ class _AdminSubscriptionViewState extends State<AdminSubscriptionView> {
               backgroundColor: isUpgrading ? Colors.purple : Colors.grey,
               foregroundColor: Colors.white,
             ),
-            child: Text(isUpgrading ? '¡Activar Pro Ahora!' : 'Confirmar Cambio'),
+            child: Text(isUpgrading ? 'Activar Pro' : 'Confirmar Cambio'),
           ),
         ],
       ),
@@ -87,7 +97,7 @@ class _AdminSubscriptionViewState extends State<AdminSubscriptionView> {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(isUpgrading
-                  ? '🎉 ¡Felicidades! Tu tienda ahora cuenta con todas las funciones del Plan Pro.'
+                  ? 'Plan Pro activado correctamente.'
                   : 'Se ha cambiado la tienda al Plan Gratuito.'),
               backgroundColor: isUpgrading ? Colors.purple : Colors.blueGrey,
               duration: const Duration(seconds: 4),
@@ -106,6 +116,83 @@ class _AdminSubscriptionViewState extends State<AdminSubscriptionView> {
     }
   }
 
+  Future<void> _showUpgradeRequestDialog({required bool isUpgrading}) async {
+    final notesController = TextEditingController();
+    final sent = await showDialog<bool>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Row(
+          children: [
+            Icon(
+              isUpgrading ? Icons.stars_rounded : Icons.swap_horiz_rounded,
+              color: isUpgrading ? Colors.purple : Colors.blueGrey,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                isUpgrading ? 'Solicitar Plan Pro' : 'Solicitar cambio a Plan Free',
+                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                isUpgrading
+                    ? 'El Plan Pro (\$14.99/mes) se activa una vez verificado tu pago. Déjanos un método de contacto o nota y nuestro equipo de Bottekia te contactará para activarlo.'
+                    : 'Indícanos si deseas programar el cambio al Plan Gratuito para "${_store!.nombre}".',
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: notesController,
+                maxLines: 3,
+                decoration: const InputDecoration(
+                  labelText: 'WhatsApp o comentario (opcional)',
+                  hintText: 'Ej: Prefiero pagar por Pago Móvil / Zelle...',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: isUpgrading ? Colors.purple : Colors.blueGrey,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Enviar solicitud'),
+          ),
+        ],
+      ),
+    );
+
+    if (sent == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            isUpgrading
+                ? 'Solicitud enviada para "${_store!.nombre}". El equipo de Bottekia te contactará pronto para activar el Plan Pro.'
+                : 'Solicitud de cambio de plan recibida.',
+          ),
+          backgroundColor: const Color(0xFF10B981),
+          duration: const Duration(seconds: 5),
+        ),
+      );
+    }
+    notesController.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = FlutterFlowTheme.of(context);
@@ -119,7 +206,7 @@ class _AdminSubscriptionViewState extends State<AdminSubscriptionView> {
       return const Center(child: Text('No se encontró información de la tienda.'));
     }
 
-    final isPro = _store!.plan.toLowerCase() == 'pro' || _store!.plan.toLowerCase() == 'premium';
+    final isPro = _store!.isPro;
     const maxFreeProducts = 100;
     final progress = (_productsCount / maxFreeProducts).clamp(0.0, 1.0);
 
@@ -130,9 +217,12 @@ class _AdminSubscriptionViewState extends State<AdminSubscriptionView> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Cabecera
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            // Cabecera responsive
+            Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -186,8 +276,10 @@ class _AdminSubscriptionViewState extends State<AdminSubscriptionView> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    alignment: WrapAlignment.spaceBetween,
                     children: [
                       Text('Uso del Catálogo de Productos', style: theme.titleMedium.override(fontWeight: FontWeight.bold)),
                       Text(
@@ -229,58 +321,64 @@ class _AdminSubscriptionViewState extends State<AdminSubscriptionView> {
             LayoutBuilder(
               builder: (context, constraints) {
                 final isWide = constraints.maxWidth > 700;
-                return Flex(
-                  direction: isWide ? Axis.horizontal : Axis.vertical,
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                final freeCard = _buildPlanCard(
+                  theme: theme,
+                  title: 'Plan Gratuito',
+                  price: '\$0',
+                  period: '/ mes',
+                  isCurrent: !isPro,
+                  accentColor: Colors.blueGrey,
+                  features: const [
+                    'Hasta 2 tiendas por cuenta',
+                    'Hasta 100 productos en catálogo',
+                    'Hasta 2 administradores / colaboradores',
+                    'Catálogo web público independiente',
+                    'Recepción de pedidos por WhatsApp',
+                    'Enlace propio en bottekia.com/t/tu-tienda',
+                    'Anuncios discretos fuera del checkout',
+                  ],
+                  buttonText: !isPro ? 'Plan Actual' : 'Solicitar Plan Free',
+                  onTap: !isPro ? null : () => _handlePlanAction('free'),
+                );
+                final proCard = _buildPlanCard(
+                  theme: theme,
+                  title: 'Plan Pro',
+                  price: '\$14.99',
+                  period: '/ mes',
+                  isCurrent: isPro,
+                  isHighlight: true,
+                  accentColor: Colors.purple,
+                  features: const [
+                    '🏢 Múltiples Tiendas ILIMITADAS (Multi-Store)',
+                    '👑 Productos ILIMITADOS',
+                    '🌐 Dominio Propio (www.mitienda.com)',
+                    '🚫 Cero Anuncios de Publicidad',
+                    '📥 Importador Masivo CSV / Excel',
+                    '🔄 Integración opcional WooCommerce / Shopify',
+                    '🏷️ Módulo de Cupones y Descuentos',
+                    '📊 Reportes y Analítica Avanzada',
+                    '⚡ Soporte Prioritario VIP',
+                  ],
+                  buttonText: isPro ? 'Plan Actual' : '👑 Solicitar Plan Pro',
+                  onTap: isPro ? null : () => _handlePlanAction('pro'),
+                );
+
+                if (isWide) {
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: freeCard),
+                      const SizedBox(width: 20),
+                      Expanded(child: proCard),
+                    ],
+                  );
+                }
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Expanded(
-                      flex: isWide ? 1 : 0,
-                      child: _buildPlanCard(
-                        theme: theme,
-                        title: 'Plan Gratuito',
-                        price: '\$0',
-                        period: '/ mes',
-                        isCurrent: !isPro,
-                        accentColor: Colors.blueGrey,
-                        features: [
-                          'Hasta 2 tiendas por cuenta',
-                          'Hasta 100 productos en catálogo',
-                          'Catálogo web público independiente',
-                          'Recepción de pedidos por WhatsApp',
-                          'Gestión básica de inventario',
-                          'Subdominio plataforma (app.com/tu-tienda)',
-                          'Soporte estándar',
-                        ],
-                        buttonText: !isPro ? 'Plan Actual' : 'Cambiar a Free',
-                        onTap: !isPro ? null : () => _togglePlan('free'),
-                      ),
-                    ),
-                    SizedBox(width: isWide ? 20 : 0, height: isWide ? 0 : 20),
-                    Expanded(
-                      flex: isWide ? 1 : 0,
-                      child: _buildPlanCard(
-                        theme: theme,
-                        title: 'Plan Pro',
-                        price: '\$14.99',
-                        period: '/ mes',
-                        isCurrent: isPro,
-                        isHighlight: true,
-                        accentColor: Colors.purple,
-                        features: [
-                          '🏢 Múltiples Tiendas ILIMITADAS (Multi-Store)',
-                          '👑 Productos ILIMITADOS',
-                          '🌐 Dominio Propio (www.mitienda.com)',
-                          '🚫 Cero Anuncios de Publicidad',
-                          '📥 Importador Masivo CSV / Excel',
-                          '🔄 Sincronización WooCommerce en vivo',
-                          '🏷️ Módulo de Cupones y Descuentos',
-                          '📊 Reportes y Analítica Avanzada',
-                          '⚡ Soporte Prioritario VIP',
-                        ],
-                        buttonText: isPro ? 'Plan Actual' : '👑 ¡Actualizar a Pro!',
-                        onTap: isPro ? null : () => _togglePlan('pro'),
-                      ),
-                    ),
+                    freeCard,
+                    const SizedBox(height: 20),
+                    proCard,
                   ],
                 );
               },

@@ -26,8 +26,14 @@ class PedidosRow extends SupabaseDataRow {
   double? get totalPrice => getField<double>('total_price');
   set totalPrice(double? value) => setField<double>('total_price', value);
 
-  String? get userId => getField<String>('user_id');
-  set userId(String? value) => setField<String>('user_id', value);
+  String? get tiendaId => getField<String>('tienda_id');
+  set tiendaId(String? value) => setField<String>('tienda_id', value);
+
+  String? get clienteId => getField<String>('cliente_id');
+  set clienteId(String? value) => setField<String>('cliente_id', value);
+
+  String? get userId => getField<String>('cliente_id') ?? getField<String>('user_id');
+  set userId(String? value) => setField<String>('cliente_id', value);
 
   int? get idWoo => getField<int>('id_woo');
   set idWoo(int? value) => setField<int>('id_woo', value);
@@ -38,13 +44,23 @@ class PedidosRow extends SupabaseDataRow {
   String? get emailCliente => getField<String>('email_cliente');
   set emailCliente(String? value) => setField<String>('email_cliente', value);
 
-  double? get total => getField<double>('total');
-  set total(double? value) => setField<double>('total', value);
+  String? get telefonoCliente => getField<String>('telefono_cliente');
+  set telefonoCliente(String? value) => setField<String>('telefono_cliente', value);
 
-  String? get estado => getField<String>('estado');
-  set estado(String? value) => setField<String>('estado', value);
+  double? get total => getField<double>('total_price') ?? getField<double>('total');
+  set total(double? value) => setField<double>('total_price', value);
 
-  String? get fechaCreacion => getField<String>('fecha_creacion');
+  double? get saldoPendiente => getField<double>('saldo_pendiente');
+  set saldoPendiente(double? value) => setField<double>('saldo_pendiente', value);
+
+  double? get paidAmountUsd => getField<double>('paid_amount_usd');
+  set paidAmountUsd(double? value) => setField<double>('paid_amount_usd', value);
+
+  String? get estado => getField<String>('status') ?? getField<String>('estado');
+  set estado(String? value) => setField<String>('status', value);
+
+  String? get fechaCreacion =>
+      getField<String>('created_at') ?? getField<String>('fecha_creacion');
   set fechaCreacion(String? value) => setField<String>('fecha_creacion', value);
 
   String? get pedidoNombre => getField<String>('pedido_nombre');

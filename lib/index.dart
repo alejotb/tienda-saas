@@ -18,6 +18,8 @@ export 'package:baul_pandora/pages/checkout_full_page/checkout_full_page_widget.
     show CheckoutFullPageWidget;
 export 'package:baul_pandora/pages/forgot_password/forgot_password_widget.dart'
     show ForgotPasswordWidget;
+export 'package:baul_pandora/pages/reset_password/reset_password_widget.dart'
+    show ResetPasswordWidget;
 export 'package:baul_pandora/pages/full_cart_view/full_cart_view_widget.dart'
     show FullCartViewWidget;
 export 'package:baul_pandora/pages/login_page/login_page_widget.dart' show LoginPageWidget;

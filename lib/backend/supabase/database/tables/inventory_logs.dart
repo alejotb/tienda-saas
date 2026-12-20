@@ -32,6 +32,9 @@ class InventoryLogsRow extends SupabaseDataRow {
   String? get notas => getField<String>('notas');
   set notas(String? value) => setField<String>('notas', value);
 
+  String? get tiendaId => getField<String>('tienda_id');
+  set tiendaId(String? value) => setField<String>('tienda_id', value);
+
   DateTime get createdAt => getField<DateTime>('created_at') ?? DateTime.now();
   set createdAt(DateTime value) => setField<DateTime>('created_at', value);
 }

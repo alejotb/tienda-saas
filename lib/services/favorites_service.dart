@@ -34,13 +34,13 @@ class FavoritesService {
       // 1. Fetch remote favorites
       final data = await Supabase.instance.client
           .from('usuarios')
-          .select()
+          .select('favorite_items')
           .eq('id', user.id)
           .maybeSingle();
 
       if (data == null) return;
 
-      final dynamic raw = data['favorite_items'] ?? data['favoriteitems'] ?? data['favoriteItems'];
+      final dynamic raw = data['favorite_items'];
       final List<dynamic> remoteFavsRaw = raw is List ? raw : [];
       final List<String> remoteFavs = remoteFavsRaw.map((e) => e.toString()).toList();
 
@@ -66,13 +66,6 @@ class FavoritesService {
           .from('usuarios')
           .update({'favorite_items': favorites})
           .eq('id', user.id);
-    } catch (_) {
-      try {
-        await Supabase.instance.client
-            .from('usuarios')
-            .update({'favoriteitems': favorites})
-            .eq('id', user.id);
-      } catch (_) {}
-    }
+    } catch (_) {}
   }
 }

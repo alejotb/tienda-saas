@@ -9,7 +9,9 @@ import 'package:baul_pandora/services/store_service.dart';
 import 'package:baul_pandora/services/store_theme_service.dart';
 import 'package:baul_pandora/backend/supabase/supabase.dart';
 import 'package:baul_pandora/auth/supabase_auth/auth_util.dart';
+import 'package:baul_pandora/auth/supabase_auth/email_auth.dart';
 import 'package:baul_pandora/auth/supabase_auth/supabase_user_provider.dart';
+import 'package:baul_pandora/components/otp_verification_dialog.dart';
 import 'package:baul_pandora/pages/store_register/store_register_model.dart';
 export 'package:baul_pandora/pages/store_register/store_register_model.dart';
 
@@ -181,6 +183,8 @@ class _StoreRegisterWidgetState extends State<StoreRegisterWidget> {
     );
   }
 
+  static final _emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+
   Future<void> _handleStep0Account() async {
     if (loggedIn) {
       final eligibility = await StoreService.instance.checkStoreCreationEligibility();
@@ -206,9 +210,16 @@ class _StoreRegisterWidgetState extends State<StoreRegisterWidget> {
       return;
     }
 
-    if (!_isExistingAccountMode && password.length < 6) {
+    if (!_emailRegex.hasMatch(email)) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('La contraseña debe tener al menos 6 caracteres')),
+        const SnackBar(content: Text('Ingresa una dirección de correo electrónico válida')),
+      );
+      return;
+    }
+
+    if (!_isExistingAccountMode && password.length < 8) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('La contraseña debe tener al menos 8 caracteres')),
       );
       return;
     }
@@ -218,21 +229,44 @@ class _StoreRegisterWidgetState extends State<StoreRegisterWidget> {
     try {
       if (_isExistingAccountMode) {
         GoRouter.of(context).prepareAuthEvent();
-        final res = await SupaFlow.client.auth.signInWithPassword(
-          email: email,
-          password: password,
-        );
-        if (res.user != null) {
-          final authUser = BaulPandoraSupabaseUser(res.user!);
-          currentUser = authUser;
-          await AppStateNotifier.instance.update(authUser);
+        try {
+          final res = await SupaFlow.client.auth.signInWithPassword(
+            email: email,
+            password: password,
+          );
+          if (res.user != null) {
+            final authUser = BaulPandoraSupabaseUser(res.user!);
+            currentUser = authUser;
+            FFAppState().invitado = false;
+            await AppStateNotifier.instance.update(authUser);
+          }
+        } on AuthException catch (e) {
+          if (e.message.toLowerCase().contains('email not confirmed') && mounted) {
+            try {
+              await SupaFlow.client.auth.resend(
+                type: OtpType.signup,
+                email: email,
+              );
+            } catch (_) {}
+            if (!mounted) return;
+            final verified = await OtpVerificationDialog.show(
+              context,
+              email: email,
+              title: 'Confirma tu correo electrónico',
+              subtitle:
+                  'Tu cuenta aún no está verificada. Ingresa el código de 6 dígitos enviado a:\n$email',
+            );
+            if (!verified) return;
+          } else {
+            rethrow;
+          }
         }
       } else {
         GoRouter.of(context).prepareAuthEvent();
         try {
-          final res = await SupaFlow.client.auth.signUp(
-            email: email,
-            password: password,
+          final res = await emailSignUpWithResponse(
+            email,
+            password,
             data: {
               'display_name': name,
               'full_name': name,
@@ -240,27 +274,48 @@ class _StoreRegisterWidgetState extends State<StoreRegisterWidget> {
               'nombre': name,
             },
           );
-          if (res.user != null) {
+
+          if (res.session != null && res.user != null) {
             final authUser = BaulPandoraSupabaseUser(res.user!);
             currentUser = authUser;
+            FFAppState().invitado = false;
             await AppStateNotifier.instance.update(authUser);
+          } else if (res.user != null && res.session == null) {
+            // Supabase requiere verificación de correo por OTP antes de crear sesión
+            if (!mounted) return;
+            final verified = await OtpVerificationDialog.show(
+              context,
+              email: email,
+              title: 'Verifica tu correo electrónico',
+              subtitle:
+                  'Para proteger tu tienda, ingresa el código de 6 dígitos que enviamos a:\n$email',
+            );
+            if (!verified) {
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Debes verificar tu correo electrónico para continuar.'),
+                    backgroundColor: Colors.orange,
+                  ),
+                );
+              }
+              return;
+            }
           }
         } on AuthException catch (e) {
-          if (e.message.toLowerCase().contains('already registered') ||
-              e.message.toLowerCase().contains('user already exists') ||
+          final lower = e.message.toLowerCase();
+          if (lower.contains('already registered') ||
+              lower.contains('user already exists') ||
               e.statusCode == '422') {
-            final signInRes = await SupaFlow.client.auth.signInWithPassword(
-              email: email,
-              password: password,
-            );
-            if (signInRes.user != null) {
-              final authUser = BaulPandoraSupabaseUser(signInRes.user!);
-              currentUser = authUser;
-              await AppStateNotifier.instance.update(authUser);
+            if (mounted) {
+              setState(() => _isExistingAccountMode = true);
             }
-          } else if (e.statusCode == '429' || e.message.toLowerCase().contains('rate limit')) {
             throw Exception(
-              'Límite de solicitudes de registro en Supabase (Error 429). Si ya creaste tu cuenta, cambia a "Ya tengo cuenta" para iniciar sesión, o espera unos minutos.',
+              'Este correo ya está registrado. Cambiamos al modo "Ya tengo cuenta" para que puedas iniciar sesión de forma segura.',
+            );
+          } else if (e.statusCode == '429' || lower.contains('rate limit')) {
+            throw Exception(
+              'Demasiadas solicitudes en poco tiempo. Espera unos minutos antes de volver a intentarlo.',
             );
           } else {
             rethrow;
@@ -268,11 +323,13 @@ class _StoreRegisterWidgetState extends State<StoreRegisterWidget> {
         }
       }
 
-      if (!loggedIn) {
-        throw Exception('No se pudo autenticar la cuenta. Verifica que el correo y contraseña sean correctos.');
+      if (!loggedIn || SupaFlow.client.auth.currentSession == null) {
+        throw Exception(
+          'No se pudo autenticar la cuenta. Verifica tu correo y contraseña.',
+        );
       }
 
-      // Actualizar nombre en auth.users metadata y asegurar registro en tabla usuarios
+      // Actualizar nombre en auth.users metadata y asegurar registro en tabla usuarios (sin escribir 'rol')
       if (currentUserUid.isNotEmpty) {
         if (name.isNotEmpty) {
           try {
@@ -292,21 +349,31 @@ class _StoreRegisterWidgetState extends State<StoreRegisterWidget> {
         }
 
         try {
-          final userPayload = <String, dynamic>{
-            'id': currentUserUid,
-            'email': email,
-            'rol': 'dueno_tienda',
-          };
-          if (name.isNotEmpty) {
-            userPayload['nombre_completo'] = name;
+          final existing = await SupaFlow.client
+              .from('usuarios')
+              .select('id')
+              .eq('id', currentUserUid)
+              .maybeSingle();
+
+          if (existing == null) {
+            await SupaFlow.client.from('usuarios').insert({
+              'id': currentUserUid,
+              'email': email,
+              'nombre_completo': name.isNotEmpty ? name : email.split('@').first,
+              'rol': 'cliente',
+            });
+          } else if (name.isNotEmpty) {
+            await SupaFlow.client
+                .from('usuarios')
+                .update({'nombre_completo': name})
+                .eq('id', currentUserUid);
           }
-          await SupaFlow.client.from('usuarios').upsert(userPayload);
 
           if (currentUser != null) {
             await AppStateNotifier.instance.update(currentUser!);
           }
         } catch (e) {
-          debugPrint('Error haciendo upsert en tabla usuarios: $e');
+          debugPrint('Error sincronizando usuario en tabla usuarios: $e');
         }
       }
 
@@ -329,11 +396,13 @@ class _StoreRegisterWidgetState extends State<StoreRegisterWidget> {
       if (mounted) {
         String msg = e.message;
         if (e.message.toLowerCase().contains('invalid login credentials')) {
-          msg = 'Credenciales incorrectas: Este correo ya existe con otra clave. Ingresa la contraseña correcta o inicia sesión.';
-        } else if (e.statusCode == '429' || e.message.toLowerCase().contains('rate limit') || e.message.toLowerCase().contains('too many requests')) {
-          msg = 'Límite de solicitudes de Supabase (Error 429). Espera unos minutos antes de volver a intentar.';
+          msg = 'Correo o contraseña incorrectos. Verifica tus credenciales e intenta de nuevo.';
+        } else if (e.statusCode == '429' ||
+            e.message.toLowerCase().contains('rate limit') ||
+            e.message.toLowerCase().contains('too many requests')) {
+          msg = 'Demasiados intentos. Espera unos minutos antes de volver a intentarlo.';
         } else if (e.message.toLowerCase().contains('email not confirmed')) {
-          msg = 'Correo no confirmado: Revisa tu bandeja de entrada o desactiva "Confirm email" en Supabase Auth.';
+          msg = 'Correo no confirmado: revisa tu bandeja de entrada e ingresa el código de verificación.';
         }
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(msg), backgroundColor: Colors.red, duration: const Duration(seconds: 5)),

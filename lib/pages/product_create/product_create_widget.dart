@@ -47,10 +47,20 @@ class _ProductCreateWidgetState extends State<ProductCreateWidget> {
         _model.uuidProductoTemp = functions.generateRealUUID();
       }
       safeSetState(() {});
-      _model.generales = await CategoriasTable().queryRows(
-        queryFn: (q) => q.isFilter('parent_id', null),
-      );
-      _model.categoriasGenerales = _model.generales!.map((e) => e.id).toList().cast<String>();
+      final activeStoreId = FFAppState().activeStoreId.trim();
+      if (activeStoreId.isNotEmpty) {
+        _model.generales = await CategoriasTable().queryRows(
+          queryFn: (q) => q
+              .eq('tienda_id', activeStoreId)
+              .eq('activo', true)
+              .isFilter('parent_id', null),
+        );
+        _model.categoriasGenerales =
+            _model.generales!.map((e) => e.id).toList().cast<String>();
+      } else {
+        _model.generales = [];
+        _model.categoriasGenerales = [];
+      }
       safeSetState(() {});
     });
 
@@ -81,8 +91,18 @@ class _ProductCreateWidgetState extends State<ProductCreateWidget> {
     _model.imagesPaths = List<String>.from(product.imagePath ?? []);
 
     try {
+      final activeStoreId = FFAppState().activeStoreId.trim();
       final variations = await ProductosTable().queryRows(
-        queryFn: (q) => q.eq('parent_id', product.id).eq('es_variacion', true),
+        queryFn: (q) {
+          var query = q
+              .eq('parent_id', product.id)
+              .eq('es_variacion', true)
+              .eq('activo', true);
+          if (activeStoreId.isNotEmpty) {
+            query = query.eq('tienda_id', activeStoreId);
+          }
+          return query;
+        },
       );
 
       if (variations.isNotEmpty) {
@@ -102,8 +122,7 @@ class _ProductCreateWidgetState extends State<ProductCreateWidget> {
         _model.variationStockControllers = List.generate(variations.length, (i) => TextEditingController(text: variations[i].stock.toString()));
       }
     } catch (e) {
-      // ignore: avoid_print
-      print('Error cargando variaciones: $e');
+      debugPrint('Error cargando variaciones: $e');
     }
   }
 
@@ -118,18 +137,62 @@ class _ProductCreateWidgetState extends State<ProductCreateWidget> {
   Future<void> _saveProduct() async {
     if (_isSaving) return;
 
-    final nombre = _model.textController1?.text ?? '';
+    final activeStoreId = FFAppState().activeStoreId.trim();
+    if (activeStoreId.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('No hay una tienda activa seleccionada. Selecciona tu tienda e intenta de nuevo.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
+    final nombre = (_model.textController1?.text ?? '').trim();
     final uuid = _model.uuidProductoTemp;
 
     if (nombre.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('El nombre es obligatorio')),
+        const SnackBar(content: Text('El nombre del producto es obligatorio.')),
       );
       return;
     }
     if (uuid == null || uuid.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Error: ID de producto no generado')),
+        const SnackBar(content: Text('Error: ID de producto no generado.')),
+      );
+      return;
+    }
+
+    final double? parsedPrice =
+        double.tryParse((_model.textController3?.text ?? '').replaceAll(',', '.').trim());
+    if (parsedPrice == null || parsedPrice <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('El precio debe ser un número mayor a 0.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
+    if (!_model.isVariable) {
+      final int? parsedStock = int.tryParse((_model.textController6?.text ?? '0').trim());
+      if (parsedStock == null || parsedStock < 0) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('El stock debe ser un número entero mayor o igual a 0.'),
+            backgroundColor: Colors.red,
+          ),
+        );
+        return;
+      }
+    } else if (_model.variationsList.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Agrega al menos una variación o cambia a producto simple.'),
+          backgroundColor: Colors.red,
+        ),
       );
       return;
     }
@@ -142,29 +205,74 @@ class _ProductCreateWidgetState extends State<ProductCreateWidget> {
       final isEdit = widget.productRow != null;
 
       if (_model.isVariable) {
+        // Validar precios y stocks de variaciones antes de escribir
+        for (int i = 0; i < _model.variationsList.length; i++) {
+          final varPriceRaw = _model.variationPriceControllers
+              .elementAtOrNull(i)
+              ?.text
+              .replaceAll(',', '.')
+              .trim();
+          final varPrice = (varPriceRaw == null || varPriceRaw.isEmpty)
+              ? parsedPrice
+              : double.tryParse(varPriceRaw);
+          if (varPrice == null || varPrice <= 0) {
+            throw Exception('La variación #${i + 1} tiene un precio inválido (debe ser mayor a 0).');
+          }
+          final varStockRaw =
+              _model.variationStockControllers.elementAtOrNull(i)?.text.trim();
+          final varStock = (varStockRaw == null || varStockRaw.isEmpty)
+              ? 0
+              : int.tryParse(varStockRaw);
+          if (varStock == null || varStock < 0) {
+            throw Exception('La variación #${i + 1} tiene un stock inválido (debe ser >= 0).');
+          }
+        }
+
         // 1. Guardar producto padre
-        final double parentPrice = double.tryParse(_model.textController3?.text ?? '') ?? 0.0;
-        final parentData = {
+        final parentData = <String, dynamic>{
+          'tienda_id': activeStoreId,
           'nombre': nombre,
-          'descripcion': _model.textController2?.text ?? '',
-          'ubicacion': '',
-          'precio': parentPrice,
+          'descripcion': (_model.textController2?.text ?? '').trim(),
+          'precio': parsedPrice,
           'categorias': _model.categoriasSeleccionadas,
           'image_path': _model.imagesPaths,
-          'stock': 0, // Stock padre es 0
+          'stock': 0, // Stock padre es 0 en productos variables
           'es_variacion': false,
+          'es_variable': true,
+          'activo': true,
           'atributos': null,
-          'codigo_barras': _model.textController5?.text ?? '',
+          'codigo_barras': (_model.textController5?.text ?? '').trim(),
         };
 
         if (isEdit) {
           await ProductosTable().update(
             data: parentData,
-            matchingRows: (q) => q.eq('id', uuid),
+            matchingRows: (q) => q.eq('id', uuid).eq('tienda_id', activeStoreId),
           );
-          // Opcional: Eliminar variaciones existentes que fueron removidas
-          // Podríamos hacer un query de las existentes, compararlas, y borrar.
-          // Por simplicidad, mantendremos las que sigan estando y agregaremos las nuevas.
+
+          // Desactivar variaciones que fueron removidas durante la edición
+          final existingVars = await ProductosTable().queryRows(
+            queryFn: (q) => q
+                .eq('tienda_id', activeStoreId)
+                .eq('parent_id', uuid)
+                .eq('es_variacion', true)
+                .eq('activo', true),
+          );
+          final keptIds = _model.variationsList
+              .map((v) => v['id']?.toString())
+              .whereType<String>()
+              .toSet();
+          final removedIds = existingVars
+              .map((v) => v.id)
+              .where((id) => !keptIds.contains(id))
+              .toList();
+          if (removedIds.isNotEmpty) {
+            await SupaFlow.client
+                .from('productos')
+                .update({'activo': false})
+                .eq('tienda_id', activeStoreId)
+                .inFilter('id', removedIds);
+          }
         } else {
           parentData['id'] = uuid;
           await ProductosTable().insert(parentData);
@@ -173,38 +281,52 @@ class _ProductCreateWidgetState extends State<ProductCreateWidget> {
         // 2. Guardar variaciones
         for (int i = 0; i < _model.variationsList.length; i++) {
           final variation = _model.variationsList[i];
-          final Map<String, String> attrs = Map<String, String>.from(variation['attributes']);
-          
-          // Si la variación ya tenía un ID, es una actualización
-          final bool isVariationEdit = variation['id'] != null;
-          final variationUuid = isVariationEdit ? variation['id'] as String : (functions.generateRealUUID() ?? '');
+          final Map<String, String> attrs =
+              Map<String, String>.from(variation['attributes']);
 
-          final double varPrice = double.tryParse(_model.variationPriceControllers.elementAtOrNull(i)?.text ?? '') ?? parentPrice;
-          final int varStock = int.tryParse(_model.variationStockControllers.elementAtOrNull(i)?.text ?? '') ?? 1;
+          final bool isVariationEdit = variation['id'] != null;
+          final variationUuid = isVariationEdit
+              ? variation['id'] as String
+              : (functions.generateRealUUID() ?? '');
+
+          final varPriceRaw = _model.variationPriceControllers
+              .elementAtOrNull(i)
+              ?.text
+              .replaceAll(',', '.')
+              .trim();
+          final double varPrice = (varPriceRaw == null || varPriceRaw.isEmpty)
+              ? parsedPrice
+              : double.parse(varPriceRaw);
+          final int varStock = int.tryParse(
+                  _model.variationStockControllers.elementAtOrNull(i)?.text.trim() ?? '') ??
+              0;
 
           List<String> varImages = List<String>.from(variation['images'] ?? []);
           if (varImages.isEmpty) {
             varImages = _model.imagesPaths; // Hereda la del padre
           }
 
-          final varData = {
+          final varData = <String, dynamic>{
+            'tienda_id': activeStoreId,
             'parent_id_woo': null,
             'parent_id': uuid,
             'nombre': '$nombre - ${attrs.values.join(', ')}',
-            'descripcion': _model.textController2?.text ?? '',
-            'ubicacion': '',
+            'descripcion': (_model.textController2?.text ?? '').trim(),
             'precio': varPrice,
             'stock': varStock,
             'categorias': _model.categoriasSeleccionadas,
             'image_path': varImages,
             'es_variacion': true,
+            'es_variable': false,
+            'activo': true,
             'atributos': attrs,
           };
 
           if (isVariationEdit) {
             await ProductosTable().update(
               data: varData,
-              matchingRows: (q) => q.eq('id', variationUuid),
+              matchingRows: (q) =>
+                  q.eq('id', variationUuid).eq('tienda_id', activeStoreId),
             );
           } else {
             varData['id'] = variationUuid;
@@ -213,24 +335,27 @@ class _ProductCreateWidgetState extends State<ProductCreateWidget> {
         }
       } else {
         // Guardar producto simple
-        final int stock = int.tryParse(_model.textController6?.text ?? '') ?? 0;
-        final simpleData = {
+        final int stock =
+            int.tryParse((_model.textController6?.text ?? '0').trim()) ?? 0;
+        final simpleData = <String, dynamic>{
+          'tienda_id': activeStoreId,
           'nombre': nombre,
-          'descripcion': _model.textController2?.text ?? '',
-          'ubicacion': '',
-          'precio': double.tryParse(_model.textController3?.text ?? '') ?? 0.0,
+          'descripcion': (_model.textController2?.text ?? '').trim(),
+          'precio': parsedPrice,
           'categorias': _model.categoriasSeleccionadas,
           'image_path': _model.imagesPaths,
           'stock': stock,
           'es_variacion': false,
+          'es_variable': false,
+          'activo': true,
           'atributos': null,
-          'codigo_barras': _model.textController5?.text ?? '',
+          'codigo_barras': (_model.textController5?.text ?? '').trim(),
         };
 
         if (isEdit) {
           await ProductosTable().update(
             data: simpleData,
-            matchingRows: (q) => q.eq('id', uuid),
+            matchingRows: (q) => q.eq('id', uuid).eq('tienda_id', activeStoreId),
           );
         } else {
           simpleData['id'] = uuid;
@@ -238,16 +363,28 @@ class _ProductCreateWidgetState extends State<ProductCreateWidget> {
         }
       }
 
+      FFAppState().clearProductListCache();
+
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(isEdit ? 'Producto actualizado exitosamente' : 'Producto creado exitosamente')),
+          SnackBar(
+            content: Text(
+              isEdit
+                  ? 'Producto actualizado exitosamente'
+                  : 'Producto creado exitosamente',
+            ),
+            backgroundColor: const Color(0xFF10B981),
+          ),
         );
-        context.pushNamed('administracion');
+        context.goNamed('administracion');
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error al crear producto: $e')),
+          SnackBar(
+            content: Text('Error al guardar producto: ${e.toString().replaceAll('Exception: ', '')}'),
+            backgroundColor: Colors.red,
+          ),
         );
       }
     } finally {

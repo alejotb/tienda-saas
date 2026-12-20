@@ -186,11 +186,17 @@ Theme wrapInMaterialTimePickerTheme(
 }
 
 Future launchURL(String url) async {
-  var uri = Uri.parse(url);
+  final trimmed = url.trim();
+  if (trimmed.isEmpty) return;
+  final uri = Uri.tryParse(trimmed);
+  const allowedSchemes = {'http', 'https', 'mailto', 'tel'};
+  if (uri == null || !allowedSchemes.contains(uri.scheme.toLowerCase())) {
+    throw ArgumentError('Esquema de URL no permitido: $trimmed');
+  }
   try {
     await launchUrl(uri);
   } catch (e) {
-    throw 'Could not launch $uri: $e';
+    throw 'No se pudo abrir $uri: $e';
   }
 }
 

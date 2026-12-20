@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:baul_pandora/app_state.dart';
 import 'package:baul_pandora/backend/supabase/supabase.dart';
 import 'package:baul_pandora/flutter_flow/flutter_flow_theme.dart';
 
@@ -56,6 +57,8 @@ class _SearchSidebarFiltersState extends State<SearchSidebarFilters> {
 
   @override
   Widget build(BuildContext context) {
+    final activeStoreId = FFAppState().activeStoreId.trim();
+
     return Container(
       width: 280,
       decoration: BoxDecoration(
@@ -82,7 +85,14 @@ class _SearchSidebarFiltersState extends State<SearchSidebarFilters> {
                 Text('Categorías', style: FlutterFlowTheme.of(context).titleMedium),
                 const SizedBox(height: 8),
                 FutureBuilder<List<CategoriasRow>>(
-                  future: CategoriasTable().queryRows(queryFn: (q) => q.order('nombre', ascending: true)),
+                  future: activeStoreId.isEmpty
+                      ? Future.value(<CategoriasRow>[])
+                      : CategoriasTable().queryRows(
+                          queryFn: (q) => q
+                              .eq('tienda_id', activeStoreId)
+                              .eq('activo', true)
+                              .order('nombre', ascending: true),
+                        ),
                   builder: (context, snapshot) {
                     if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
                     final cats = snapshot.data!;

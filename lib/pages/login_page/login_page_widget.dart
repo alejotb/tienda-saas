@@ -1,5 +1,9 @@
 import 'package:baul_pandora/auth/supabase_auth/auth_util.dart';
+import 'package:baul_pandora/auth/supabase_auth/email_auth.dart';
+import 'package:baul_pandora/auth/supabase_auth/supabase_user_provider.dart';
+import 'package:baul_pandora/backend/supabase/supabase.dart';
 import 'package:baul_pandora/components/main_logo/main_logo_widget.dart';
+import 'package:baul_pandora/components/otp_verification_dialog.dart';
 import 'package:baul_pandora/flutter_flow/flutter_flow_animations.dart';
 import 'package:baul_pandora/flutter_flow/flutter_flow_theme.dart';
 import 'package:baul_pandora/flutter_flow/flutter_flow_util.dart';
@@ -10,6 +14,7 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:baul_pandora/services/store_service.dart';
+import 'package:baul_pandora/services/store_theme_service.dart';
 import 'package:baul_pandora/components/legal/legal_links_footer.dart';
 import 'login_page_model.dart';
 export 'login_page_model.dart';
@@ -35,6 +40,14 @@ class _LoginPageWidgetState extends State<LoginPageWidget>
     with TickerProviderStateMixin {
   late LoginPageModel _model;
   bool get isStoreMode => widget.isClientStoreMode || FFAppState().activeStoreId.isNotEmpty;
+  bool get _allowsGuests =>
+      StoreThemeService.instance.currentStore?.permiteInvitados != false;
+
+  bool _isSignUpMode = false;
+  bool _isSubmitting = false;
+  late TextEditingController _fullNameController;
+  late TextEditingController _confirmPasswordController;
+  static final _emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
 
   final scaffoldKey = GlobalKey<ScaffoldState>();
 
@@ -50,6 +63,8 @@ class _LoginPageWidgetState extends State<LoginPageWidget>
 
     _model.passwordTextController ??= TextEditingController();
     _model.passwordFocusNode ??= FocusNode();
+    _fullNameController = TextEditingController();
+    _confirmPasswordController = TextEditingController();
 
     animationsMap.addAll({
       'containerOnPageLoadAnimation': AnimationInfo(
@@ -104,45 +119,167 @@ class _LoginPageWidgetState extends State<LoginPageWidget>
 
   @override
   void dispose() {
+    _fullNameController.dispose();
+    _confirmPasswordController.dispose();
     _model.dispose();
 
     super.dispose();
   }
 
-  Future<void> _handleLogin() async {
-    if (_model.emailAddressTextController.text.trim().isEmpty ||
-        _model.passwordTextController.text.trim().isEmpty) {
-      return;
-    }
-    GoRouter.of(context).prepareAuthEvent();
-
-    final user = await authManager.signInWithEmail(
-      context,
-      _model.emailAddressTextController.text.trim(),
-      _model.passwordTextController.text,
-    );
-    if (user == null) {
-      AppStateNotifier.instance.updateNotifyOnAuthChange(true);
-      return;
-    }
-
-    AppStateNotifier.instance.updateNotifyOnAuthChange(true);
-    AppStateNotifier.instance.stopShowingSplashImage();
-
-    if (context.mounted) {
-      // Si el usuario no tiene tienda y no es superadmin, llevarlo a configurar su tienda
-      final store = await StoreService.instance.getMyStore();
-      if (store == null && (AppStateNotifier.instance.currentUserRow?.isAdmin != true)) {
-        context.goNamed('storeRegister');
-      } else {
-        if (widget.fromPage != null && widget.fromPage!.startsWith('/')) {
-          context.go(widget.fromPage!);
-        } else {
-          context.goNamedAuth(
-              widget.fromPage ?? (store != null ? 'administracion' : MainHomePageWidget.routeName),
-              context.mounted);
-        }
+  Future<void> _navigateAfterAuth() async {
+    if (!mounted) return;
+    final fromPage = widget.fromPage;
+    if (fromPage != null && fromPage.isNotEmpty) {
+      if (isSafeInternalRoute(fromPage)) {
+        context.go(fromPage);
+        return;
       }
+      if (!fromPage.contains('/') && !fromPage.contains(':')) {
+        context.goNamedAuth(fromPage, mounted);
+        return;
+      }
+    }
+
+    if (isStoreMode) {
+      context.goNamedAuth(MainHomePageWidget.routeName, mounted);
+      return;
+    }
+
+    final store = await StoreService.instance.getMyStore();
+    if (!mounted) return;
+    if (store != null || AppStateNotifier.instance.isSuperAdmin) {
+      context.goNamedAuth('administracion', mounted);
+    } else {
+      context.goNamedAuth(MainHomePageWidget.routeName, mounted);
+    }
+  }
+
+  Future<void> _handleLogin() async {
+    if (_isSubmitting) return;
+    final email = _model.emailAddressTextController.text.trim();
+    final password = _model.passwordTextController.text;
+
+    if (email.isEmpty || password.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Por favor ingresa tu correo y contraseña.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+    if (!_emailRegex.hasMatch(email)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Ingresa un correo electrónico válido.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
+    setState(() => _isSubmitting = true);
+    try {
+      if (_isSignUpMode) {
+        final fullName = _fullNameController.text.trim();
+        if (fullName.isEmpty) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Por favor ingresa tu nombre completo.'),
+              backgroundColor: Colors.red,
+            ),
+          );
+          return;
+        }
+        if (password.length < 8) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('La contraseña debe tener al menos 8 caracteres.'),
+              backgroundColor: Colors.red,
+            ),
+          );
+          return;
+        }
+        if (password != _confirmPasswordController.text) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Las contraseñas no coinciden.'),
+              backgroundColor: Colors.red,
+            ),
+          );
+          return;
+        }
+
+        GoRouter.of(context).prepareAuthEvent();
+        try {
+          final res = await emailSignUpWithResponse(
+            email,
+            password,
+            data: {
+              'display_name': fullName,
+              'full_name': fullName,
+              'name': fullName,
+              'nombre': fullName,
+            },
+          );
+
+          if (res.session != null && res.user != null) {
+            final authUser = BaulPandoraSupabaseUser(res.user!);
+            currentUser = authUser;
+            FFAppState().invitado = false;
+            await AppStateNotifier.instance.update(authUser);
+          } else if (res.user != null && res.session == null) {
+            if (!mounted) return;
+            final verified = await OtpVerificationDialog.show(
+              context,
+              email: email,
+              title: 'Confirma tu correo electrónico',
+              subtitle:
+                  'Ingresa el código de 6 dígitos que enviamos a:\n$email',
+            );
+            if (!verified) {
+              AppStateNotifier.instance.updateNotifyOnAuthChange(true);
+              return;
+            }
+          } else {
+            AppStateNotifier.instance.updateNotifyOnAuthChange(true);
+            return;
+          }
+
+          AppStateNotifier.instance.updateNotifyOnAuthChange(true);
+          AppStateNotifier.instance.stopShowingSplashImage();
+          await _navigateAfterAuth();
+        } on AuthException catch (e) {
+          AppStateNotifier.instance.updateNotifyOnAuthChange(true);
+          if (mounted) {
+            final lower = e.message.toLowerCase();
+            final msg = lower.contains('already registered') || e.statusCode == '422'
+                ? 'Este correo ya está registrado. Intenta iniciar sesión.'
+                : 'Error al crear la cuenta: ${e.message}';
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text(msg), backgroundColor: Colors.red),
+            );
+          }
+        }
+        return;
+      }
+
+      GoRouter.of(context).prepareAuthEvent();
+      final user = await authManager.signInWithEmail(
+        context,
+        email,
+        password,
+      );
+      if (user == null) {
+        AppStateNotifier.instance.updateNotifyOnAuthChange(true);
+        return;
+      }
+
+      AppStateNotifier.instance.updateNotifyOnAuthChange(true);
+      AppStateNotifier.instance.stopShowingSplashImage();
+      await _navigateAfterAuth();
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
     }
   }
 
@@ -234,7 +371,9 @@ class _LoginPageWidgetState extends State<LoginPageWidget>
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    'Bienvenido de nuevo',
+                                    _isSignUpMode
+                                        ? 'Crea tu cuenta'
+                                        : 'Bienvenido de nuevo',
                                     textAlign: TextAlign.start,
                                     style: FlutterFlowTheme.of(context)
                                         .headlineMedium
@@ -261,7 +400,11 @@ class _LoginPageWidgetState extends State<LoginPageWidget>
                                         ),
                                   ),
                                   Text(
-                                    'Ingresa tus credenciales para acceder a tu panel',
+                                    _isSignUpMode
+                                        ? 'Verifica tu correo electrónico para comprar y guardar tus pedidos'
+                                        : (isStoreMode
+                                            ? 'Inicia sesión para gestionar tus pedidos y compras'
+                                            : 'Ingresa tus credenciales para acceder a tu cuenta'),
                                     textAlign: TextAlign.start,
                                     style: FlutterFlowTheme.of(context)
                                         .bodyMedium
@@ -287,6 +430,35 @@ class _LoginPageWidgetState extends State<LoginPageWidget>
                                                   .fontStyle,
                                         ),
                                   ),
+                                  if (_isSignUpMode)
+                                    Padding(
+                                      padding: const EdgeInsetsDirectional.fromSTEB(
+                                          0.0, 16.0, 0.0, 0.0),
+                                      child: TextFormField(
+                                        controller: _fullNameController,
+                                        autofillHints: const [AutofillHints.name],
+                                        decoration: InputDecoration(
+                                          labelText: 'Nombre completo',
+                                          enabledBorder: OutlineInputBorder(
+                                            borderSide: BorderSide(
+                                              color: FlutterFlowTheme.of(context).alternate,
+                                              width: 2.0,
+                                            ),
+                                            borderRadius: BorderRadius.circular(12.0),
+                                          ),
+                                          focusedBorder: OutlineInputBorder(
+                                            borderSide: BorderSide(
+                                              color: FlutterFlowTheme.of(context).primary,
+                                              width: 2.0,
+                                            ),
+                                            borderRadius: BorderRadius.circular(12.0),
+                                          ),
+                                          filled: true,
+                                          fillColor: FlutterFlowTheme.of(context).secondaryBackground,
+                                        ),
+                                        style: FlutterFlowTheme.of(context).bodyLarge,
+                                      ),
+                                    ),
                                   Padding(
                                     padding:
                                         const EdgeInsetsDirectional.fromSTEB(
@@ -414,7 +586,7 @@ class _LoginPageWidgetState extends State<LoginPageWidget>
                                   Padding(
                                     padding:
                                         const EdgeInsetsDirectional.fromSTEB(
-                                            0.0, 0.0, 0.0, 16.0),
+                                            0.0, 0.0, 0.0, 8.0),
                                     child: SizedBox(
                                       width: double.infinity,
                                       child: TextFormField(
@@ -422,13 +594,17 @@ class _LoginPageWidgetState extends State<LoginPageWidget>
                                             _model.passwordTextController,
                                         focusNode: _model.passwordFocusNode,
                                         autofocus: false,
-                                        autofillHints: const [
-                                          AutofillHints.password
+                                        autofillHints: [
+                                          _isSignUpMode
+                                              ? AutofillHints.newPassword
+                                              : AutofillHints.password
                                         ],
                                         obscureText:
                                             !_model.passwordVisibility,
                                         decoration: InputDecoration(
-                                          labelText: 'Contraseña',
+                                          labelText: _isSignUpMode
+                                              ? 'Contraseña (mín. 8 caracteres)'
+                                              : 'Contraseña',
                                           labelStyle: FlutterFlowTheme.of(
                                                   context)
                                               .labelLarge
@@ -543,10 +719,12 @@ class _LoginPageWidgetState extends State<LoginPageWidget>
                                                       .bodyLarge
                                                       .fontStyle,
                                             ),
-                                        textInputAction:
-                                            TextInputAction.done,
-                                        onFieldSubmitted: (_) =>
-                                            _handleLogin(),
+                                        textInputAction: _isSignUpMode
+                                            ? TextInputAction.next
+                                            : TextInputAction.done,
+                                        onFieldSubmitted: (_) {
+                                          if (!_isSignUpMode) _handleLogin();
+                                        },
                                         cursorColor: FlutterFlowTheme.of(
                                                 context)
                                             .primary,
@@ -556,13 +734,76 @@ class _LoginPageWidgetState extends State<LoginPageWidget>
                                       ),
                                     ),
                                   ),
+                                  if (_isSignUpMode)
+                                    Padding(
+                                      padding: const EdgeInsetsDirectional.fromSTEB(
+                                          0.0, 8.0, 0.0, 16.0),
+                                      child: TextFormField(
+                                        controller: _confirmPasswordController,
+                                        obscureText: !_model.passwordVisibility,
+                                        textInputAction: TextInputAction.done,
+                                        onFieldSubmitted: (_) => _handleLogin(),
+                                        decoration: InputDecoration(
+                                          labelText: 'Confirmar contraseña',
+                                          enabledBorder: OutlineInputBorder(
+                                            borderSide: BorderSide(
+                                              color: FlutterFlowTheme.of(context).alternate,
+                                              width: 2.0,
+                                            ),
+                                            borderRadius: BorderRadius.circular(12.0),
+                                          ),
+                                          focusedBorder: OutlineInputBorder(
+                                            borderSide: BorderSide(
+                                              color: FlutterFlowTheme.of(context).primary,
+                                              width: 2.0,
+                                            ),
+                                            borderRadius: BorderRadius.circular(12.0),
+                                          ),
+                                          filled: true,
+                                          fillColor: FlutterFlowTheme.of(context).secondaryBackground,
+                                        ),
+                                        style: FlutterFlowTheme.of(context).bodyLarge,
+                                      ),
+                                    ),
+                                  if (!_isSignUpMode)
+                                    Align(
+                                      alignment: Alignment.centerRight,
+                                      child: Padding(
+                                        padding: const EdgeInsets.only(bottom: 12.0),
+                                        child: TextButton(
+                                          onPressed: () => context.pushNamed(
+                                            ForgotPasswordWidget.routeName,
+                                          ),
+                                          style: TextButton.styleFrom(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 6.0,
+                                              vertical: 4.0,
+                                            ),
+                                            minimumSize: Size.zero,
+                                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                          ),
+                                          child: Text(
+                                            '¿Olvidaste tu contraseña?',
+                                            style: GoogleFonts.inter(
+                                              fontSize: 13.0,
+                                              fontWeight: FontWeight.w600,
+                                              color: FlutterFlowTheme.of(context).primary,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
                                   Padding(
                                     padding:
                                         const EdgeInsetsDirectional.fromSTEB(
-                                            0.0, 0.0, 0.0, 16.0),
+                                            0.0, 0.0, 0.0, 14.0),
                                     child: FFButtonWidget(
-                                      onPressed: () => _handleLogin(),
-                                      text: 'Iniciar Sesión',
+                                      onPressed: _isSubmitting ? null : () => _handleLogin(),
+                                      text: _isSubmitting
+                                          ? 'Procesando...'
+                                          : (_isSignUpMode
+                                              ? 'Crear Cuenta y Verificar Correo'
+                                              : 'Iniciar Sesión'),
                                       options: FFButtonOptions(
                                         width: double.infinity,
                                         height: 44.0,
@@ -608,6 +849,26 @@ class _LoginPageWidgetState extends State<LoginPageWidget>
                                       ),
                                     ),
                                   ),
+                                  Center(
+                                    child: Padding(
+                                      padding: const EdgeInsets.only(bottom: 14.0),
+                                      child: TextButton(
+                                        onPressed: () {
+                                          setState(() => _isSignUpMode = !_isSignUpMode);
+                                        },
+                                        child: Text(
+                                          _isSignUpMode
+                                              ? '¿Ya tienes una cuenta? Inicia sesión'
+                                              : '¿Nuevo aquí? Crear cuenta gratis',
+                                          style: GoogleFonts.inter(
+                                            fontSize: 13.0,
+                                            fontWeight: FontWeight.w600,
+                                            color: FlutterFlowTheme.of(context).primary,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
                                   Align(
                                     alignment:
                                         const AlignmentDirectional(0.0, 0.0),
@@ -635,13 +896,7 @@ class _LoginPageWidgetState extends State<LoginPageWidget>
                                           AppStateNotifier.instance
                                               .stopShowingSplashImage();
 
-                                          if (context.mounted) {
-                                            context.goNamedAuth(
-                                                widget.fromPage ??
-                                                    MainHomePageWidget
-                                                        .routeName,
-                                                false);
-                                          }
+                                          await _navigateAfterAuth();
                                         },
                                         text: 'Continuar con Google',
                                         icon: const FaIcon(
@@ -696,7 +951,7 @@ class _LoginPageWidgetState extends State<LoginPageWidget>
                                       ),
                                     ),
                                   ),
-                                  if (isStoreMode)
+                                  if (isStoreMode && _allowsGuests)
                                     Align(
                                       alignment:
                                           const AlignmentDirectional(0.0, 0.0),

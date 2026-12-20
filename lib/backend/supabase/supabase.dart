@@ -36,6 +36,6 @@ class SupaFlow {
         anonKey: _kSupabaseAnonKey,
         debug: false,
         authOptions:
-            const FlutterAuthClientOptions(authFlowType: AuthFlowType.implicit),
+            const FlutterAuthClientOptions(authFlowType: AuthFlowType.pkce),
       );
 }

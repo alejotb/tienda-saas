@@ -111,36 +111,41 @@ class _SearchResultsWidgetState extends State<SearchResultsWidget> {
                     child: Padding(
                       padding: const EdgeInsets.all(16.0),
                       child: FutureBuilder<List<ProductosRow>>(
-                        future: ProductosTable().queryRows(
-                          queryFn: (q) {
-                            q = q.eq('es_variacion', false);
-                            if (widget.categoryId != null && widget.categoryId!.isNotEmpty) {
-                              q = q.overlaps('categorias', [widget.categoryId!]);
-                            }
-                            if (widget.searchQuery != null && widget.searchQuery!.isNotEmpty) {
-                              q = q.ilike('nombre', '%${widget.searchQuery}%');
-                            }
-                            if (widget.minPrice != null) {
-                              q = q.gte('precio', widget.minPrice!);
-                            }
-                            if (widget.maxPrice != null) {
-                              q = q.lte('precio', widget.maxPrice!);
-                            }
-                            if (widget.inStockOnly == true) {
-                              q = q.gt('stock', 0);
-                            }
-                            
-                            if (widget.sortBy == 'precio_asc') {
-                              return q.order('precio', ascending: true);
-                            } else if (widget.sortBy == 'precio_desc') {
-                              return q.order('precio', ascending: false);
-                            } else if (widget.sortBy == 'nombre_asc') {
-                              return q.order('nombre', ascending: true);
-                            } else {
-                              return q.order('created_at', ascending: false);
-                            }
-                          },
-                        ),
+                        future: FFAppState().activeStoreId.trim().isEmpty
+                            ? Future.value(<ProductosRow>[])
+                            : ProductosTable().queryRows(
+                                queryFn: (q) {
+                                  q = q
+                                      .eq('tienda_id', FFAppState().activeStoreId.trim())
+                                      .eq('activo', true)
+                                      .eq('es_variacion', false);
+                                  if (widget.categoryId != null && widget.categoryId!.isNotEmpty) {
+                                    q = q.overlaps('categorias', [widget.categoryId!]);
+                                  }
+                                  if (widget.searchQuery != null && widget.searchQuery!.trim().isNotEmpty) {
+                                    q = q.ilike('nombre', '%${widget.searchQuery!.trim()}%');
+                                  }
+                                  if (widget.minPrice != null) {
+                                    q = q.gte('precio', widget.minPrice!);
+                                  }
+                                  if (widget.maxPrice != null) {
+                                    q = q.lte('precio', widget.maxPrice!);
+                                  }
+                                  if (widget.inStockOnly == true) {
+                                    q = q.gt('stock', 0);
+                                  }
+
+                                  if (widget.sortBy == 'precio_asc') {
+                                    return q.order('precio', ascending: true);
+                                  } else if (widget.sortBy == 'precio_desc') {
+                                    return q.order('precio', ascending: false);
+                                  } else if (widget.sortBy == 'nombre_asc') {
+                                    return q.order('nombre', ascending: true);
+                                  } else {
+                                    return q.order('created_at', ascending: false);
+                                  }
+                                },
+                              ),
                         builder: (context, snapshot) {
                           if (!snapshot.hasData) {
                             return const Center(child: CircularProgressIndicator());

@@ -40,4 +40,10 @@ class CategoriasRow extends SupabaseDataRow {
 
   String? get slug => getField<String>('slug');
   set slug(String? value) => setField<String>('slug', value);
+
+  String? get tiendaId => getField<String>('tienda_id');
+  set tiendaId(String? value) => setField<String>('tienda_id', value);
+
+  bool get activo => getField<bool>('activo') ?? true;
+  set activo(bool value) => setField<bool>('activo', value);
 }

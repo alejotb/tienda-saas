@@ -3,6 +3,7 @@ import 'package:baul_pandora/flutter_flow/flutter_flow_theme.dart';
 import 'package:baul_pandora/flutter_flow/flutter_flow_util.dart';
 import 'package:baul_pandora/backend/supabase/supabase.dart';
 import 'package:baul_pandora/backend/supabase/database/tables/inventory_logs.dart';
+import 'package:baul_pandora/services/store_theme_service.dart';
 import 'package:baul_pandora/services/woocommerce_sync_service.dart';
 
 class AdminAuditView extends StatefulWidget {
@@ -53,21 +54,26 @@ class _AdminAuditViewState extends State<AdminAuditView> {
     });
 
     try {
-      debugPrint('🛒 Sincronizando pedidos desde WooCommerce...');
-      final syncResult = await WooCommerceSyncService().syncOrders();
+      final wooEnabled =
+          StoreThemeService.instance.currentStore?.wooHabilitado == true;
+      if (wooEnabled) {
+        debugPrint('🛒 Sincronizando pedidos desde WooCommerce...');
+        final syncResult = await WooCommerceSyncService().syncOrders();
 
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              syncResult.success 
-                  ? syncResult.message 
-                  : 'Sincronización finalizada con observaciones: ${syncResult.message}',
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                syncResult.success
+                    ? syncResult.message
+                    : 'Sincronización finalizada con observaciones: ${syncResult.message}',
+              ),
+              backgroundColor:
+                  syncResult.success ? const Color(0xFF059669) : Colors.orange,
+              duration: const Duration(seconds: 4),
             ),
-            backgroundColor: syncResult.success ? const Color(0xFF059669) : Colors.orange,
-            duration: const Duration(seconds: 4),
-          ),
-        );
+          );
+        }
       }
     } catch (e) {
       debugPrint('Error en sincronización de pedidos: $e');
@@ -91,15 +97,33 @@ class _AdminAuditViewState extends State<AdminAuditView> {
     if (isRefresh) {
       _currentPage = 1;
     }
+    final activeStoreId = FFAppState().activeStoreId.trim();
+    if (activeStoreId.isEmpty) {
+      if (mounted) {
+        setState(() {
+          _logs = [];
+          _totalElements = 0;
+          _isLoading = false;
+        });
+      }
+      return;
+    }
+
     setState(() => _isLoading = true);
 
     try {
       final from = (_currentPage - 1) * _pageSize;
       final to = from + _pageSize - 1;
 
-      // Base queries para conteo y datos paginados
-      dynamic query = SupaFlow.client.from('inventory_logs').select('*');
-      dynamic countQuery = SupaFlow.client.from('inventory_logs').select('*');
+      // Base queries acotadas a la tienda activa (fail-closed)
+      dynamic query = SupaFlow.client
+          .from('inventory_logs')
+          .select('*')
+          .eq('tienda_id', activeStoreId);
+      dynamic countQuery = SupaFlow.client
+          .from('inventory_logs')
+          .select('*')
+          .eq('tienda_id', activeStoreId);
 
       if (_selectedFilter == 'woo') {
         query = query.inFilter('tipo_operacion', ['venta_woo', 'reembolso_woo']);

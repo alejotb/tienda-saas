@@ -163,24 +163,33 @@ List<String> obtenerIdsPadres(List<CategoriasRow> filasCategorias) {
 }
 
 String generateTempID() {
-// Generamos un ID basado en el tiempo actual (milisegundos)
-  // más un número aleatorio para evitar colisiones si se crean dos al mismo tiempo.
+  // Generamos un ID basado en el tiempo actual (milisegundos)
+  // más un número aleatorio seguro para evitar colisiones.
   final timestamp = DateTime.now().millisecondsSinceEpoch;
-  final randomNum = math.Random().nextInt(10000);
+  final randomNum = math.Random.secure().nextInt(100000);
 
-  return 'temp_$timestamp$randomNum';
+  return 'temp_${timestamp}_$randomNum';
 }
 
 String? generateRealUUID() {
-  final random = math.Random();
-  const hex = '0123456789abcdef';
+  final random = math.Random.secure();
+  final bytes = List<int>.generate(16, (_) => random.nextInt(256));
+  // RFC 4122 versión 4 y variante 10xx
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
 
-  String generateRandomHex(int length) {
-    return List.generate(length, (i) => hex[random.nextInt(16)]).join();
-  }
+  String hex(int byte) => byte.toRadixString(16).padLeft(2, '0');
+  final h = bytes.map(hex).join();
+  return '${h.substring(0, 8)}-${h.substring(8, 12)}-${h.substring(12, 16)}-${h.substring(16, 20)}-${h.substring(20, 32)}';
+}
 
-  // Formato: 8-4-4-4-12
-  return '${generateRandomHex(8)}-${generateRandomHex(4)}-${generateRandomHex(4)}-${generateRandomHex(4)}-${generateRandomHex(12)}';
+/// Sanitiza texto de búsqueda antes de interpolarlo en filtros PostgREST `.or(...)`
+/// evitando inyección de operadores (comas, paréntesis, comodines no deseados).
+String sanitizePostgrestSearch(String input) {
+  return input
+      .replaceAll(RegExp(r'[,()\\\*%]+'), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
 }
 
 String getProxyUrl(String? originalUrl) {

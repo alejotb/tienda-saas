@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:baul_pandora/app_state.dart';
 import 'package:baul_pandora/flutter_flow/flutter_flow_theme.dart';
+import 'package:baul_pandora/flutter_flow/custom_functions.dart' as functions;
 import 'package:baul_pandora/backend/supabase/database/tables/usuarios.dart';
 import 'package:baul_pandora/backend/supabase/database/tables/pedidos.dart';
 import 'package:intl/intl.dart';
@@ -23,26 +25,12 @@ class _AdminUsersViewState extends State<AdminUsersView> {
 
   Future<void> _loadUsers() async {
     setState(() => _isLoading = true);
-    // Logic is handled by FutureBuilder, but we ensure the loading state is managed
     setState(() => _isLoading = false);
-  }
-
-  // Helper to calculate total spent for a specific user
-  Future<double> _calculateTotalSpent(String userId) async {
-    final orders = await PedidosTable().queryRows(
-      queryFn: (q) => q.eq('user_id', userId).eq('status', 'pagado'),
-    );
-    
-    double sum = 0;
-    for (var order in orders) {
-      sum += order.totalPrice ?? 0.0;
-    }
-    return sum;
   }
 
   @override
   Widget build(BuildContext context) {
-    return _isLoading 
+    return _isLoading
       ? const Center(child: CircularProgressIndicator())
       : Padding(
           padding: const EdgeInsets.all(24.0),
@@ -57,7 +45,7 @@ class _AdminUsersViewState extends State<AdminUsersView> {
                 ),
               ),
               const SizedBox(height: 24),
-              
+
               // Search Bar
               TextField(
                 onChanged: (val) => setState(() => _searchQuery = val),
@@ -70,7 +58,7 @@ class _AdminUsersViewState extends State<AdminUsersView> {
                 ),
               ),
               const SizedBox(height: 24),
-              
+
               // Users Table
               Expanded(
                 child: Container(
@@ -92,11 +80,12 @@ class _AdminUsersViewState extends State<AdminUsersView> {
   }
 
   Widget _buildUsersTable() {
+    final safeQuery = functions.sanitizePostgrestSearch(_searchQuery);
     return FutureBuilder<List<UsuariosRow>>(
       future: UsuariosTable().queryRows(
         queryFn: (q) {
-          if (_searchQuery.isNotEmpty) {
-            q = q.or('nombre_completo.ilike.%$_searchQuery%,email.ilike.%$_searchQuery%');
+          if (safeQuery.isNotEmpty) {
+            q = q.or('nombre_completo.ilike.%$safeQuery%,email.ilike.%$safeQuery%');
           }
           return q;
         },
@@ -147,6 +136,9 @@ class UserTableRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final trimmedName = (user.nombre ?? '').trim();
+    final initial = trimmedName.isNotEmpty ? trimmedName[0].toUpperCase() : 'U';
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Row(
@@ -158,26 +150,32 @@ class UserTableRow extends StatelessWidget {
             child: Row(
               children: [
                 CircleAvatar(
-                  backgroundImage: (user.photoPath != null && (user.photoPath?.length ?? 0) > 0)
+                  backgroundImage: (user.photoPath != null && user.photoPath!.isNotEmpty)
                       ? NetworkImage(user.photoPath!)
                       : null,
-                  child: (user.photoPath == null || (user.photoPath?.length ?? 0) == 0)
-                      ? Text(user.nombre?.substring(0, 1).toUpperCase() ?? 'U')
+                  child: (user.photoPath == null || user.photoPath!.isEmpty)
+                      ? Text(initial)
                       : null,
                 ),
                 const SizedBox(width: 12),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      user.nombre ?? 'Sin nombre',
-                      style: FlutterFlowTheme.of(context).bodyMedium.override(fontWeight: FontWeight.bold),
-                    ),
-                    Text(
-                      user.email ?? 'Sin email',
-                      style: FlutterFlowTheme.of(context).bodySmall,
-                    ),
-                  ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        trimmedName.isNotEmpty ? trimmedName : 'Sin nombre',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: FlutterFlowTheme.of(context).bodyMedium.override(fontWeight: FontWeight.bold),
+                      ),
+                      Text(
+                        user.email ?? 'Sin email',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: FlutterFlowTheme.of(context).bodySmall,
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -214,17 +212,10 @@ class UserTableRow extends StatelessWidget {
               children: [
                 IconButton(
                   icon: const Icon(Icons.visibility_outlined, size: 20),
+                  tooltip: 'Ver resumen',
                   onPressed: () {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Abriendo perfil de ${user.nombre}...')),
-                    );
-                  },
-                ),
-                IconButton(
-                  icon: const Icon(Icons.block_outlined, size: 20, color: Colors.red),
-                  onPressed: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Usuario ${user.nombre} bloqueado')),
+                      SnackBar(content: Text('Cliente: ${trimmedName.isNotEmpty ? trimmedName : user.email ?? 'Sin nombre'}')),
                     );
                   },
                 ),
@@ -237,8 +228,13 @@ class UserTableRow extends StatelessWidget {
   }
 
   Future<double> _calculateTotalSpent(String userId) async {
+    final activeStoreId = FFAppState().activeStoreId.trim();
+    if (activeStoreId.isEmpty) return 0.0;
     final orders = await PedidosTable().queryRows(
-      queryFn: (q) => q.eq('user_id', userId).eq('status', 'pagado'),
+      queryFn: (q) => q
+          .eq('tienda_id', activeStoreId)
+          .eq('cliente_id', userId)
+          .inFilter('status', ['pagado', 'confirmado', 'completado']),
     );
     double sum = 0;
     for (var order in orders) {

@@ -162,6 +162,7 @@ class _OtpVerificationDialogState extends State<OtpVerificationDialog> {
       if (res.user != null) {
         final authUser = BaulPandoraSupabaseUser(res.user!);
         currentUser = authUser;
+        FFAppState().invitado = false;
         await AppStateNotifier.instance.update(authUser);
 
         if (widget.onVerified != null) {
@@ -175,15 +176,19 @@ class _OtpVerificationDialogState extends State<OtpVerificationDialog> {
         throw Exception('No se pudo validar el código.');
       }
     } on AuthException catch (e) {
-      setState(() {
-        _errorMessage = e.message.contains('expired') || e.message.contains('invalid')
-            ? 'El código ingresado es incorrecto o ha expirado.'
-            : 'Error al verificar: ${e.message}';
-      });
+      if (mounted) {
+        setState(() {
+          _errorMessage = e.message.contains('expired') || e.message.contains('invalid')
+              ? 'El código ingresado es incorrecto o ha expirado.'
+              : 'Error al verificar: ${e.message}';
+        });
+      }
     } catch (e) {
-      setState(() {
-        _errorMessage = 'Código inválido o error de verificación. Intenta nuevamente.';
-      });
+      if (mounted) {
+        setState(() {
+          _errorMessage = 'Código inválido o error de verificación. Intenta nuevamente.';
+        });
+      }
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -200,7 +205,7 @@ class _OtpVerificationDialogState extends State<OtpVerificationDialog> {
       insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 440),
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(28.0),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -210,7 +215,7 @@ class _OtpVerificationDialogState extends State<OtpVerificationDialog> {
                 width: 72,
                 height: 72,
                 decoration: BoxDecoration(
-                  color: theme.primary.withOpacity(0.12),
+                  color: theme.primary.withValues(alpha: 0.12),
                   shape: BoxShape.circle,
                 ),
                 child: Center(

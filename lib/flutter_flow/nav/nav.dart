@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -22,6 +23,7 @@ import 'package:baul_pandora/pages/administracion/admin_integraciones_page.dart'
 import 'package:baul_pandora/pages/administracion/admin_dashboard_page.dart';
 import 'package:baul_pandora/pages/store_register/store_register_widget.dart';
 import 'package:baul_pandora/services/store_service.dart';
+import 'package:baul_pandora/services/store_theme_service.dart';
 
 export 'package:go_router/go_router.dart';
 export 'serialization_util.dart';
@@ -29,6 +31,23 @@ export 'serialization_util.dart';
 const kTransitionInfoKey = '__transition_info__';
 
 GlobalKey<NavigatorState> appNavigatorKey = GlobalKey<NavigatorState>();
+
+/// Valida que una ruta de redirección sea interna, segura y libre de manipulación
+/// (rechaza esquemas externos, protocol-relative `//`, backslashes y parámetros sensibles de pago).
+bool isSafeInternalRoute(String? path) {
+  if (path == null) return false;
+  final trimmed = path.trim();
+  if (trimmed.isEmpty || !trimmed.startsWith('/')) return false;
+  if (trimmed.startsWith('//') || trimmed.contains('\\')) return false;
+  if (trimmed.contains('\n') || trimmed.contains('\r')) return false;
+  final uri = Uri.tryParse(trimmed);
+  if (uri == null || uri.hasScheme || uri.host.isNotEmpty) return false;
+  final lowerQuery = uri.query.toLowerCase();
+  if (lowerQuery.contains('totalpagado=') || lowerQuery.contains('bcvrate=')) {
+    return false;
+  }
+  return true;
+}
 
 class AppStateNotifier extends ChangeNotifier {
   AppStateNotifier._();
@@ -40,7 +59,20 @@ class AppStateNotifier extends ChangeNotifier {
   BaseAuthUser? user;
   UsuariosRow? currentUserRow;
   StoreData? currentStore;
+  Map<String, bool> activePermissions = const {};
   bool get hasStore => currentStore != null;
+  bool get isSuperAdmin => currentUserRow?.isSuperAdmin ?? false;
+  bool get hasAdminAccess => loggedIn && (isSuperAdmin || hasStore);
+
+  bool hasPermission(String permission) {
+    if (!loggedIn) return false;
+    if (isSuperAdmin) return true;
+    if (currentStore != null && currentStore!.duenoId == user?.uid) {
+      return true;
+    }
+    return activePermissions[permission] == true;
+  }
+
   bool showSplashImage = true;
   String? _redirectLocation;
 
@@ -58,7 +90,11 @@ class AppStateNotifier extends ChangeNotifier {
 
   String getRedirectLocation() => _redirectLocation!;
   bool hasRedirect() => _redirectLocation != null;
-  void setRedirectLocationIfUnset(String loc) => _redirectLocation ??= loc;
+  void setRedirectLocationIfUnset(String loc) {
+    if (isSafeInternalRoute(loc)) {
+      _redirectLocation ??= loc;
+    }
+  }
   void clearRedirectLocation() => _redirectLocation = null;
 
   /// Mark as not needing to notify on a sign in / out when we intend
@@ -68,7 +104,7 @@ class AppStateNotifier extends ChangeNotifier {
   Future<void> update(BaseAuthUser newUser) async {
     initialUser ??= newUser;
     user = newUser;
-    
+
     if (user?.uid != null) {
       try {
         var data = await SupaFlow.client
@@ -112,22 +148,38 @@ class AppStateNotifier extends ChangeNotifier {
 
         if (data != null) {
           currentUserRow = UsuariosRow(data);
-          FFAppState().isAdmin = currentUserRow?.isAdmin ?? false;
         } else {
           currentUserRow = null;
-          FFAppState().isAdmin = false;
         }
 
-        // Consultar si el usuario posee una tienda registrada
+        // Consultar si el usuario posee o administra una tienda registrada
         currentStore = await StoreService.instance.getMyStore();
+        if (currentStore != null) {
+          if (FFAppState().activeStoreId.isEmpty) {
+            FFAppState().activeStoreId = currentStore!.id;
+            FFAppState().activeStoreSlug = currentStore!.slug;
+            StoreThemeService.instance.setStore(currentStore!);
+          }
+          activePermissions = await StoreService.instance.getMyPermissionsForStore(
+            currentStore!.id,
+            userId: user!.uid,
+            isSuperAdmin: isSuperAdmin,
+          );
+        } else {
+          activePermissions = const {};
+        }
+
+        FFAppState().isAdmin = hasAdminAccess;
       } catch (e) {
         currentUserRow = null;
         currentStore = null;
+        activePermissions = const {};
         FFAppState().isAdmin = false;
       }
     } else {
       currentUserRow = null;
       currentStore = null;
+      activePermissions = const {};
       FFAppState().isAdmin = false;
     }
 
@@ -146,17 +198,24 @@ Widget _getInitialHomeWidget(AppStateNotifier appStateNotifier) {
   if (!appStateNotifier.loggedIn) {
     return const LoginPageWidget();
   }
-  // Si el usuario autenticado posee una tienda o es admin ➔ Va directo a la Administración
-  if (appStateNotifier.hasStore || (appStateNotifier.currentUserRow?.isAdmin ?? false)) {
+  // Si el usuario autenticado posee/administra una tienda o es super_admin ➔ Administración
+  if (appStateNotifier.hasAdminAccess) {
     return const AdminDashboardPage();
   }
-  // Si es un usuario logueado sin tienda registrada ➔ Muestra la vista con opción a crear tienda
+  // Si es un usuario logueado sin tienda registrada ➔ Vista cliente
   return const NavBarPage();
+}
+
+Widget _adminGuardFallback(AppStateNotifier appStateNotifier) {
+  if (!appStateNotifier.loggedIn) {
+    return const LoginPageWidget();
+  }
+  return const NavBarPage(initialPage: 'mainHomePage');
 }
 
 GoRouter createRouter(AppStateNotifier appStateNotifier) => GoRouter(
       initialLocation: '/',
-      debugLogDiagnostics: true,
+      debugLogDiagnostics: kDebugMode,
       refreshListenable: appStateNotifier,
       navigatorKey: appNavigatorKey,
       errorBuilder: (context, state) => _getInitialHomeWidget(appStateNotifier),
@@ -217,12 +276,17 @@ GoRouter createRouter(AppStateNotifier appStateNotifier) => GoRouter(
         FFRoute(
           name: ProductCreateWidget.routeName,
           path: ProductCreateWidget.routePath,
-          builder: (context, params) => ProductCreateWidget(
-            productRow: params.getParam(
-              'productRow',
-              ParamType.SupabaseRow,
-            ),
-          ),
+          builder: (context, params) {
+            if (!appStateNotifier.hasAdminAccess) {
+              return _adminGuardFallback(appStateNotifier);
+            }
+            return ProductCreateWidget(
+              productRow: params.getParam(
+                'productRow',
+                ParamType.SupabaseRow,
+              ),
+            );
+          },
         ),
         FFRoute(
           name: CreateProfileWidget.routeName,
@@ -266,6 +330,11 @@ GoRouter createRouter(AppStateNotifier appStateNotifier) => GoRouter(
           name: ForgotPasswordWidget.routeName,
           path: ForgotPasswordWidget.routePath,
           builder: (context, params) => const ForgotPasswordWidget(),
+        ),
+        FFRoute(
+          name: ResetPasswordWidget.routeName,
+          path: ResetPasswordWidget.routePath,
+          builder: (context, params) => const ResetPasswordWidget(),
         ),
         FFRoute(
           name: LegalDocumentPage.privacyRouteName,
@@ -356,14 +425,21 @@ GoRouter createRouter(AppStateNotifier appStateNotifier) => GoRouter(
               : const MainProfileWidget(),
         ),
         FFRoute(
+          name: AdminDashboardPage.routeName,
+          path: AdminDashboardPage.routePath,
+          builder: (context, params) {
+            if (!appStateNotifier.hasAdminAccess) {
+              return _adminGuardFallback(appStateNotifier);
+            }
+            return const AdminDashboardPage();
+          },
+        ),
+        FFRoute(
           name: AdminPagosPage.routeName,
           path: AdminPagosPage.routePath,
           builder: (context, params) {
-            if (appStateNotifier.currentUserRow?.isAdmin != true &&
-                !appStateNotifier.hasStore &&
-                !FFAppState().isAdmin &&
-                FFAppState().activeStoreId.isEmpty) {
-              return const LoginPageWidget();
+            if (!appStateNotifier.hasAdminAccess) {
+              return _adminGuardFallback(appStateNotifier);
             }
             return params.isEmpty
                 ? const NavBarPage(initialPage: 'adminPagos')
@@ -374,11 +450,8 @@ GoRouter createRouter(AppStateNotifier appStateNotifier) => GoRouter(
           name: AdminDespachosPage.routeName,
           path: AdminDespachosPage.routePath,
           builder: (context, params) {
-            if (appStateNotifier.currentUserRow?.isAdmin != true &&
-                !appStateNotifier.hasStore &&
-                !FFAppState().isAdmin &&
-                FFAppState().activeStoreId.isEmpty) {
-              return const LoginPageWidget();
+            if (!appStateNotifier.hasAdminAccess) {
+              return _adminGuardFallback(appStateNotifier);
             }
             return params.isEmpty
                 ? const NavBarPage(initialPage: 'adminDespachos')
@@ -389,11 +462,8 @@ GoRouter createRouter(AppStateNotifier appStateNotifier) => GoRouter(
           name: AdminInventarioPage.routeName,
           path: AdminInventarioPage.routePath,
           builder: (context, params) {
-            if (appStateNotifier.currentUserRow?.isAdmin != true &&
-                !appStateNotifier.hasStore &&
-                !FFAppState().isAdmin &&
-                FFAppState().activeStoreId.isEmpty) {
-              return const LoginPageWidget();
+            if (!appStateNotifier.hasAdminAccess) {
+              return _adminGuardFallback(appStateNotifier);
             }
             return params.isEmpty
                 ? const NavBarPage(initialPage: 'adminInventario')
@@ -404,11 +474,8 @@ GoRouter createRouter(AppStateNotifier appStateNotifier) => GoRouter(
           name: AdminAuditoriaPage.routeName,
           path: AdminAuditoriaPage.routePath,
           builder: (context, params) {
-            if (appStateNotifier.currentUserRow?.isAdmin != true &&
-                !appStateNotifier.hasStore &&
-                !FFAppState().isAdmin &&
-                FFAppState().activeStoreId.isEmpty) {
-              return const LoginPageWidget();
+            if (!appStateNotifier.hasAdminAccess) {
+              return _adminGuardFallback(appStateNotifier);
             }
             return params.isEmpty
                 ? const NavBarPage(initialPage: 'adminAuditoria')
@@ -423,17 +490,19 @@ GoRouter createRouter(AppStateNotifier appStateNotifier) => GoRouter(
         FFRoute(
           name: AdminIntegracionesPage.routeName,
           path: AdminIntegracionesPage.routePath,
-          builder: (context, params) => const AdminIntegracionesPage(),
+          builder: (context, params) {
+            if (!appStateNotifier.hasAdminAccess) {
+              return _adminGuardFallback(appStateNotifier);
+            }
+            return const AdminIntegracionesPage();
+          },
         ),
         FFRoute(
           name: AdministracionWidget.routeName,
           path: AdministracionWidget.routePath,
           builder: (context, params) {
-            if (appStateNotifier.currentUserRow?.isAdmin != true &&
-                !appStateNotifier.hasStore &&
-                !FFAppState().isAdmin &&
-                FFAppState().activeStoreId.isEmpty) {
-              return const LoginPageWidget();
+            if (!appStateNotifier.hasAdminAccess) {
+              return _adminGuardFallback(appStateNotifier);
             }
             return params.isEmpty
                 ? const NavBarPage(initialPage: 'administracion')
@@ -444,11 +513,8 @@ GoRouter createRouter(AppStateNotifier appStateNotifier) => GoRouter(
           name: 'adminStore',
           path: '/adminStore',
           builder: (context, params) {
-            if (appStateNotifier.currentUserRow?.isAdmin != true &&
-                !appStateNotifier.hasStore &&
-                !FFAppState().isAdmin &&
-                FFAppState().activeStoreId.isEmpty) {
-              return const LoginPageWidget();
+            if (!appStateNotifier.hasAdminAccess) {
+              return _adminGuardFallback(appStateNotifier);
             }
             return params.isEmpty
                 ? const NavBarPage(initialPage: 'administracion')
@@ -458,12 +524,17 @@ GoRouter createRouter(AppStateNotifier appStateNotifier) => GoRouter(
         FFRoute(
           name: ProductEditWidget.routeName,
           path: ProductEditWidget.routePath,
-          builder: (context, params) => ProductEditWidget(
-            productoRef: params.getParam<ProductosRow>(
-              'productoRef',
-              ParamType.SupabaseRow,
-            ),
-          ),
+          builder: (context, params) {
+            if (!appStateNotifier.hasAdminAccess) {
+              return _adminGuardFallback(appStateNotifier);
+            }
+            return ProductEditWidget(
+              productoRef: params.getParam<ProductosRow>(
+                'productoRef',
+                ParamType.SupabaseRow,
+              ),
+            );
+          },
         ),
 
       ].map((r) => r.toRoute(appStateNotifier)).toList(),
@@ -533,7 +604,7 @@ extension GoRouterExtensions on GoRouter {
       !ignoreRedirect && appState.hasRedirect();
   void clearRedirectLocation() => appState.clearRedirectLocation();
   void setRedirectLocationIfUnset(String location) =>
-      appState.updateNotifyOnAuthChange(false);
+      appState.setRedirectLocationIfUnset(location);
 }
 
 extension _GoRouterStateExtensions on GoRouterState {

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:provider/provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart'; // Importación necesaria
@@ -15,6 +16,7 @@ import 'package:baul_pandora/pages/administracion/admin_pagos_page.dart';
 import 'package:baul_pandora/pages/administracion/admin_despachos_page.dart';
 import 'package:baul_pandora/pages/administracion/admin_inventario_page.dart';
 import 'package:baul_pandora/pages/administracion/admin_auditoria_page.dart';
+import 'package:baul_pandora/pages/administracion/admin_dashboard_page.dart';
 import 'package:baul_pandora/services/store_theme_service.dart';
 import 'package:baul_pandora/index.dart';
 
@@ -75,6 +77,9 @@ class _MyAppState extends State<MyApp> {
           .map((e) => getRoute(e))
           .toList();
   late Stream<BaseAuthUser> userStream;
+  StreamSubscription<BaseAuthUser>? _userSub;
+  StreamSubscription? _jwtSub;
+  StreamSubscription<AuthState>? _authEventSub;
 
   @override
   void initState() {
@@ -82,15 +87,28 @@ class _MyAppState extends State<MyApp> {
 
     _appStateNotifier = AppStateNotifier.instance;
     _router = createRouter(_appStateNotifier);
-    userStream = baulPandoraSupabaseUserStream()
-      ..listen((user) {
-        _appStateNotifier.update(user);
-      });
-    jwtTokenStream.listen((_) {});
+    userStream = baulPandoraSupabaseUserStream();
+    _userSub = userStream.listen((user) {
+      _appStateNotifier.update(user);
+    });
+    _jwtSub = jwtTokenStream.listen((_) {});
+    _authEventSub = SupaFlow.client.auth.onAuthStateChange.listen((authState) {
+      if (authState.event == AuthChangeEvent.passwordRecovery) {
+        _router.go(ResetPasswordWidget.routePath);
+      }
+    });
     Future.delayed(
       const Duration(milliseconds: 1000),
       () => _appStateNotifier.stopShowingSplashImage(),
     );
+  }
+
+  @override
+  void dispose() {
+    _userSub?.cancel();
+    _jwtSub?.cancel();
+    _authEventSub?.cancel();
+    super.dispose();
   }
 
   void setThemeMode(ThemeMode mode) => safeSetState(() {
@@ -165,14 +183,14 @@ class _NavBarPageState extends State<NavBarPage> {
     return ListenableBuilder(
       listenable: AppStateNotifier.instance,
       builder: (context, _) {
-        final isAdmin =
-            (AppStateNotifier.instance.currentUserRow?.isAdmin ?? false) ||
-                FFAppState().isAdmin;
+        final isAdmin = AppStateNotifier.instance.hasAdminAccess;
 
         // Redirección automática si un admin cae en una ruta de cliente o viceversa
         if (isAdmin &&
             ![
               'mainHomePage',
+              'administracion',
+              'adminDashboard',
               'adminPagos',
               'adminDespachos',
               'adminInventario',
@@ -191,12 +209,14 @@ class _NavBarPageState extends State<NavBarPage> {
         }
 
         final adminTabs = {
-          'mainHomePage': MainHomePageWidget(),
-          'adminPagos': AdminPagosPage(),
-          'adminDespachos': AdminDespachosPage(),
-          'adminInventario': AdminInventarioPage(),
-          'adminAuditoria': AdminAuditoriaPage(),
-          'mainProfile': MainProfileWidget(),
+          'mainHomePage': const MainHomePageWidget(),
+          'administracion': const AdministracionWidget(),
+          'adminDashboard': const AdminDashboardPage(),
+          'adminPagos': const AdminPagosPage(),
+          'adminDespachos': const AdminDespachosPage(),
+          'adminInventario': const AdminInventarioPage(),
+          'adminAuditoria': const AdminAuditoriaPage(),
+          'mainProfile': const MainProfileWidget(),
         };
 
         final adminBottomKeys = [
@@ -208,10 +228,10 @@ class _NavBarPageState extends State<NavBarPage> {
         ];
 
         final clientTabs = {
-          'mainHomePage': MainHomePageWidget(),
-          'mainFavorites': MainFavoritesWidget(),
-          'mainOrderHistory': MainOrderHistoryWidget(),
-          'mainProfile': MainProfileWidget(),
+          'mainHomePage': const MainHomePageWidget(),
+          'mainFavorites': const MainFavoritesWidget(),
+          'mainOrderHistory': const MainOrderHistoryWidget(),
+          'mainProfile': const MainProfileWidget(),
         };
 
         final activeTabs = isAdmin ? adminTabs : clientTabs;

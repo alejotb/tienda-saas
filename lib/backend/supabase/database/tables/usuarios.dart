@@ -32,9 +32,9 @@ class UsuariosRow extends SupabaseDataRow {
   String? get email => getField<String>('email');
   set email(String? value) => setField<String>('email', value);
 
-  List<String> get favoriteItems => getListField<String>('favoriteItems');
+  List<String> get favoriteItems => getListField<String>('favorite_items');
   set favoriteItems(List<String>? value) =>
-      setListField<String>('favoriteItems', value);
+      setListField<String>('favorite_items', value);
 
   List<dynamic> get datosDireccion => getListField<dynamic>('datos_direccion');
   set datosDireccion(List<dynamic>? value) =>
@@ -49,16 +49,15 @@ class UsuariosRow extends SupabaseDataRow {
   String? get stateAddress => getField<String>('state_address');
   set stateAddress(String? value) => setField<String>('state_address', value);
 
-  bool get isAdmin => (getField<bool>('is_admin') ?? false) || rol == 'dueno_tienda' || rol == 'super_admin';
-  set isAdmin(bool value) => setField<bool>('is_admin', value);
-
   String get rol => getField<String>('rol') ?? 'cliente';
   set rol(String value) => setField<String>('rol', value);
 
   String? get tiendaId => getField<String>('tienda_id');
   set tiendaId(String? value) => setField<String>('tienda_id', value);
 
-  bool get isStoreOwner => rol == 'dueno_tienda' || rol == 'super_admin' || isAdmin;
+  bool get isSuperAdmin => rol == 'super_admin';
+  bool get isStoreOwner => rol == 'dueno_tienda' || rol == 'super_admin';
+  bool get isAdmin => isStoreOwner;
 
   int get productosComprados => getField<int>('productos_comprados') ?? 0;
   set productosComprados(int value) => setField<int>('productos_comprados', value);

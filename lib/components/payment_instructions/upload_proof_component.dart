@@ -21,13 +21,12 @@ class UploadProofComponent extends StatefulWidget {
   State<UploadProofComponent> createState() => _UploadProofComponentState();
 }
 
-enum ProofState { normal, uploading, processing, success, error }
+enum ProofState { normal, uploading, processing, success, manualReview, error }
 
 class _UploadProofComponentState extends State<UploadProofComponent> {
   ProofState _currentState = ProofState.normal;
   String? _errorMessage;
   String? _lastUrl;
-  Map<String, dynamic>? _aiData;
 
   @override
   Widget build(BuildContext context) {
@@ -51,11 +50,37 @@ class _UploadProofComponentState extends State<UploadProofComponent> {
       );
     }
 
+    if (_currentState == ProofState.manualReview) {
+      return Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.orange.withValues(alpha: 0.1),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: Colors.orange),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.hourglass_top_rounded, color: Colors.orange),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'Comprobante recibido — pendiente de verificación manual por la tienda.',
+                style: theme.bodyMedium.override(
+                  color: Colors.orange.shade800,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     if (_currentState == ProofState.error) {
       return Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: Colors.red.withOpacity(0.1),
+          color: Colors.red.withValues(alpha: 0.1),
           borderRadius: BorderRadius.circular(12),
           border: Border.all(color: Colors.red),
         ),
@@ -164,10 +189,12 @@ class _UploadProofComponentState extends State<UploadProofComponent> {
         }
       }
     } catch (e) {
-      setState(() {
-        _errorMessage = 'Error al seleccionar imagen: $e';
-        _currentState = ProofState.error;
-      });
+      if (mounted) {
+        setState(() {
+          _errorMessage = 'Error al seleccionar imagen: $e';
+          _currentState = ProofState.error;
+        });
+      }
     }
   }
 
@@ -187,10 +214,12 @@ class _UploadProofComponentState extends State<UploadProofComponent> {
         throw Exception('No se pudo generar la URL del comprobante');
       }
     } catch (e) {
-      setState(() {
-        _errorMessage = 'No pudimos subir la imagen: $e';
-        _currentState = ProofState.error;
-      });
+      if (mounted) {
+        setState(() {
+          _errorMessage = 'No pudimos subir la imagen: $e';
+          _currentState = ProofState.error;
+        });
+      }
     }
   }
 
@@ -206,10 +235,11 @@ class _UploadProofComponentState extends State<UploadProofComponent> {
       if (aiData != null &&
           (aiData['valido'] as bool? ?? false) &&
           (aiData['es_comprobante'] as bool? ?? true)) {
-        setState(() {
-          _aiData = aiData;
-          _currentState = ProofState.success;
-        });
+        if (mounted) {
+          setState(() {
+            _currentState = ProofState.success;
+          });
+        }
         if (widget.onProofUploaded != null) {
           widget.onProofUploaded!(url, aiData);
         }
@@ -220,30 +250,34 @@ class _UploadProofComponentState extends State<UploadProofComponent> {
       }
     } catch (e) {
       if (e.toString().contains('API_ERROR')) {
-        print('UploadProofComponent: Fallback activado por error de IA: $e');
-        final double finalFallbackAmount = widget.fallbackAmount ?? 1.0;
-        final fallbackData = {
-          'valido': true,
+        debugPrint('UploadProofComponent: IA no disponible, marcando pendiente_revision: $e');
+        final manualReviewData = <String, dynamic>{
+          'valido': false,
           'ai_verified': false,
-          'nota_admin': 'Sin comprobar por la IA',
+          'estado_verificacion': 'pendiente_revision',
+          'requiere_revision_manual': true,
+          'nota_admin': 'Pendiente de revisión manual (verificación IA temporalmente no disponible)',
           'banco': '',
           'referencia': '',
-          'monto': finalFallbackAmount,
+          'monto': widget.fallbackAmount ?? 0.0,
         };
 
-        setState(() {
-          _aiData = fallbackData;
-          _currentState = ProofState.success;
-        });
+        if (mounted) {
+          setState(() {
+            _currentState = ProofState.manualReview;
+          });
+        }
 
         if (widget.onProofUploaded != null) {
-          widget.onProofUploaded!(url, fallbackData);
+          widget.onProofUploaded!(url, manualReviewData);
         }
       } else {
-        setState(() {
-          _errorMessage = 'Error en el análisis de IA.';
-          _currentState = ProofState.error;
-        });
+        if (mounted) {
+          setState(() {
+            _errorMessage = 'Error en el análisis del comprobante. Intenta nuevamente.';
+            _currentState = ProofState.error;
+          });
+        }
       }
     }
   }

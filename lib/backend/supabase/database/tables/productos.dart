@@ -87,4 +87,13 @@ class ProductosRow extends SupabaseDataRow implements IProduct {
 
   String? get tiendaId => getField<String>('tienda_id');
   set tiendaId(String? value) => setField<String>('tienda_id', value);
+
+  double? get precioCosto => getField<double>('precio_costo');
+  set precioCosto(double? value) => setField<double>('precio_costo', value);
+
+  bool get activo => getField<bool>('activo') ?? true;
+  set activo(bool value) => setField<bool>('activo', value);
+
+  bool get esVariable => getField<bool>('es_variable') ?? false;
+  set esVariable(bool value) => setField<bool>('es_variable', value);
 }

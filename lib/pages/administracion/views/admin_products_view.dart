@@ -11,6 +11,7 @@ import 'package:baul_pandora/backend/supabase/supabase.dart';
 import 'package:baul_pandora/index.dart';
 import 'package:baul_pandora/components/stock_update_modal/stock_update_widget.dart';
 import 'package:baul_pandora/components/barcode_scanner_modal.dart' as baul_pandora;
+import 'package:baul_pandora/services/store_theme_service.dart';
 import 'package:baul_pandora/services/woocommerce_sync_service.dart';
 import 'package:baul_pandora/pages/administracion/components/bulk_product_import_modal.dart';
 
@@ -24,8 +25,8 @@ class AdminProductsView extends StatefulWidget {
 class _AdminProductsViewState extends State<AdminProductsView> {
   int _selectedTab = 0; // 0 for Products, 1 for Categories
   String _searchQuery = '';
-  String? _selectedCategory;
-  List<String> _categories = [];
+  String? _selectedCategory; // category UUID
+  List<CategoriasRow> _categories = [];
   bool _isLoading = true;
   bool _isSyncing = false;
 
@@ -34,6 +35,9 @@ class _AdminProductsViewState extends State<AdminProductsView> {
   int _totalProducts = 0;
   List<ProductosRow> _productsList = [];
   bool _isLoadingProducts = true;
+
+  bool get _wooEnabled =>
+      StoreThemeService.instance.currentStore?.wooHabilitado == true;
 
   @override
   void initState() {
@@ -55,7 +59,7 @@ class _AdminProductsViewState extends State<AdminProductsView> {
 
     try {
       final result = await WooCommerceSyncService().syncAllProducts();
-      if (context.mounted) {
+      if (mounted) {
         ScaffoldMessenger.of(context).hideCurrentSnackBar();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -71,7 +75,7 @@ class _AdminProductsViewState extends State<AdminProductsView> {
       }
       _loadInitialData();
     } catch (e) {
-      if (context.mounted) {
+      if (mounted) {
         ScaffoldMessenger.of(context).hideCurrentSnackBar();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -83,13 +87,151 @@ class _AdminProductsViewState extends State<AdminProductsView> {
         );
       }
     } finally {
-      if (context.mounted) {
+      if (mounted) {
         setState(() => _isSyncing = false);
       }
     }
   }
 
+  Future<void> _confirmDeleteProduct(ProductosRow product) async {
+    final activeStoreId = FFAppState().activeStoreId.trim();
+    if (activeStoreId.isEmpty) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        title: const Text('Eliminar producto'),
+        content: Text(
+          '¿Deseas eliminar "${product.nombre}" de tu catálogo? Esta acción lo ocultará de tu tienda inmediatamente.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Eliminar'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+
+    try {
+      // Soft-delete del producto y sus variaciones (preserva historial de pedidos)
+      await SupaFlow.client
+          .from('productos')
+          .update({'activo': false})
+          .eq('id', product.id)
+          .eq('tienda_id', activeStoreId);
+
+      await SupaFlow.client
+          .from('productos')
+          .update({'activo': false})
+          .eq('parent_id', product.id)
+          .eq('tienda_id', activeStoreId);
+
+      FFAppState().clearProductListCache();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Producto "${product.nombre}" eliminado del catálogo.'),
+            backgroundColor: const Color(0xFF10B981),
+          ),
+        );
+      }
+      await _loadProducts();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error al eliminar producto: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _confirmDeleteCategory(CategoriasRow category) async {
+    final activeStoreId = FFAppState().activeStoreId.trim();
+    if (activeStoreId.isEmpty) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        title: const Text('Eliminar categoría'),
+        content: Text(
+          '¿Deseas eliminar la categoría "${category.nombre ?? 'Sin nombre'}"?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Eliminar'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+
+    try {
+      await SupaFlow.client
+          .from('categorias')
+          .update({'activo': false})
+          .eq('id', category.id)
+          .eq('tienda_id', activeStoreId);
+
+      if (_selectedCategory == category.id) {
+        _selectedCategory = null;
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Categoría "${category.nombre ?? ''}" eliminada.'),
+            backgroundColor: const Color(0xFF10B981),
+          ),
+        );
+      }
+      await _loadInitialData();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error al eliminar categoría: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
   void _showSimpleCategoryDialog([CategoriasRow? categoryToEdit]) {
+    final activeStoreId = FFAppState().activeStoreId.trim();
+    if (activeStoreId.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Selecciona una tienda activa antes de gestionar categorías.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
     final nombreController = TextEditingController(text: categoryToEdit?.nombre ?? '');
     final descripcionController = TextEditingController(text: categoryToEdit?.descripcion ?? '');
     String? selectedParentId = categoryToEdit?.parentId;
@@ -130,17 +272,19 @@ class _AdminProductsViewState extends State<AdminProductsView> {
                       const SizedBox(height: 16),
                       FutureBuilder<List<CategoriasRow>>(
                         future: CategoriasTable().queryRows(
-                          queryFn: (q) => q,
+                          queryFn: (q) => q
+                              .eq('tienda_id', activeStoreId)
+                              .eq('activo', true)
+                              .order('nombre', ascending: true),
                         ),
                         builder: (context, snapshot) {
                           if (!snapshot.hasData) return const SizedBox.shrink();
                           final parents = snapshot.data!;
                           if (parents.isEmpty) return const SizedBox.shrink();
-                          
-                          // SAFEGUARD: Ensure selectedParentId exists in the filtered parents list
+
                           final validParents = parents.where((p) => p.id != categoryToEdit?.id).toList();
                           if (selectedParentId != null && !validParents.any((p) => p.id == selectedParentId)) {
-                            selectedParentId = null; // Reset if parent is missing or invalid
+                            selectedParentId = null;
                           }
 
                           return DropdownButtonFormField<String>(
@@ -243,10 +387,12 @@ class _AdminProductsViewState extends State<AdminProductsView> {
                     try {
                       if (categoryToEdit == null) {
                         await CategoriasTable().insert({
+                          'tienda_id': activeStoreId,
                           'nombre': name,
                           'descripcion': descripcionController.text.trim(),
                           'parent_id': selectedParentId,
                           'photo_path': photoUrl,
+                          'activo': true,
                         });
                       } else {
                         await CategoriasTable().update(
@@ -256,20 +402,27 @@ class _AdminProductsViewState extends State<AdminProductsView> {
                             'parent_id': selectedParentId,
                             'photo_path': photoUrl,
                           },
-                          matchingRows: (q) => q.eq('id', categoryToEdit.id),
+                          matchingRows: (q) => q
+                              .eq('id', categoryToEdit.id)
+                              .eq('tienda_id', activeStoreId),
                         );
                       }
                       if (dialogContext.mounted) {
                         Navigator.of(dialogContext).pop();
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text(categoryToEdit == null ? 'Categoría creada exitosamente' : 'Categoría actualizada exitosamente'), backgroundColor: Colors.green),
-                        );
+                        if (mounted) {
+                          ScaffoldMessenger.of(this.context).showSnackBar(
+                            SnackBar(
+                              content: Text(categoryToEdit == null ? 'Categoría creada exitosamente' : 'Categoría actualizada exitosamente'),
+                              backgroundColor: Colors.green,
+                            ),
+                          );
+                        }
                       }
-                      setState(() {});
+                      await _loadInitialData();
                     } catch (e) {
                       if (dialogContext.mounted) {
                         ScaffoldMessenger.of(dialogContext).showSnackBar(
-                          SnackBar(content: Text('Error al crear la categoría: $e'), backgroundColor: Colors.red),
+                          SnackBar(content: Text('Error al guardar la categoría: $e'), backgroundColor: Colors.red),
                         );
                       }
                     } finally {
@@ -289,16 +442,37 @@ class _AdminProductsViewState extends State<AdminProductsView> {
   }
 
   Future<void> _loadInitialData() async {
+    final activeStoreId = FFAppState().activeStoreId.trim();
+    if (activeStoreId.isEmpty) {
+      if (mounted) {
+        setState(() {
+          _categories = [];
+          _productsList = [];
+          _totalProducts = 0;
+          _isLoading = false;
+          _isLoadingProducts = false;
+        });
+      }
+      return;
+    }
+
     setState(() => _isLoading = true);
     try {
-      final cats = await CategoriasTable().queryRows(queryFn: (q) => q);
-      setState(() {
-        _categories = cats.map((c) => c.nombre ?? 'Sin nombre').toList();
-      });
+      final cats = await CategoriasTable().queryRows(
+        queryFn: (q) => q
+            .eq('tienda_id', activeStoreId)
+            .eq('activo', true)
+            .order('nombre', ascending: true),
+      );
+      if (mounted) {
+        setState(() {
+          _categories = cats;
+        });
+      }
     } catch (e) {
       debugPrint('Error loading categories: $e');
     } finally {
-      setState(() => _isLoading = false);
+      if (mounted) setState(() => _isLoading = false);
     }
     await _loadProducts();
   }
@@ -307,18 +481,40 @@ class _AdminProductsViewState extends State<AdminProductsView> {
     if (isRefresh) {
       _currentProdPage = 1;
     }
+    final activeStoreId = FFAppState().activeStoreId.trim();
+    if (activeStoreId.isEmpty) {
+      if (mounted) {
+        setState(() {
+          _productsList = [];
+          _totalProducts = 0;
+          _isLoadingProducts = false;
+        });
+      }
+      return;
+    }
+
     setState(() => _isLoadingProducts = true);
 
     try {
       final from = (_currentProdPage - 1) * _prodPageSize;
       final to = from + _prodPageSize - 1;
 
-      dynamic query = SupaFlow.client.from('productos').select('*').eq('es_variacion', false);
-      dynamic countQuery = SupaFlow.client.from('productos').select('*').eq('es_variacion', false);
+      dynamic query = SupaFlow.client
+          .from('productos')
+          .select('*')
+          .eq('tienda_id', activeStoreId)
+          .eq('activo', true)
+          .eq('es_variacion', false);
+      dynamic countQuery = SupaFlow.client
+          .from('productos')
+          .select('*')
+          .eq('tienda_id', activeStoreId)
+          .eq('activo', true)
+          .eq('es_variacion', false);
 
-      if (FFAppState().activeStoreId.isNotEmpty) {
-        query = query.eq('tienda_id', FFAppState().activeStoreId);
-        countQuery = countQuery.eq('tienda_id', FFAppState().activeStoreId);
+      if (_selectedCategory != null && _selectedCategory!.isNotEmpty) {
+        query = query.overlaps('categorias', [_selectedCategory!]);
+        countQuery = countQuery.overlaps('categorias', [_selectedCategory!]);
       }
 
       if (_searchQuery.isNotEmpty) {
@@ -451,16 +647,17 @@ class _AdminProductsViewState extends State<AdminProductsView> {
                           ],
                         ),
                       ),
-                    PopupMenuItem(
-                      value: 3,
-                      child: Row(
-                        children: [
-                          const Icon(Icons.sync, size: 20, color: Color(0xFF16A34A)),
-                          const SizedBox(width: 8),
-                          const Text('Sincronizar Woo (BD)'),
-                        ],
+                    if (_wooEnabled)
+                      PopupMenuItem(
+                        value: 3,
+                        child: Row(
+                          children: [
+                            const Icon(Icons.sync, size: 20, color: Color(0xFF16A34A)),
+                            const SizedBox(width: 8),
+                            const Text('Sincronizar Woo (BD)'),
+                          ],
+                        ),
                       ),
-                    ),
                   ],
                   child: FloatingActionButton(
                     onPressed: null, // Handled by PopupMenuButton
@@ -496,25 +693,27 @@ class _AdminProductsViewState extends State<AdminProductsView> {
                         ),
                         Row(
                           children: [
-                            ElevatedButton.icon(
-                              onPressed: _isSyncing ? null : _handleSync,
-                              icon: _isSyncing
-                                  ? const SizedBox(
-                                      width: 16,
-                                      height: 16,
-                                      child: CircularProgressIndicator(
-                                        color: Colors.white,
-                                        strokeWidth: 2,
-                                      ),
-                                    )
-                                  : const Icon(Icons.sync),
-                              label: Text(_isSyncing ? 'Sincronizando...' : 'Sincronizar Woo'),
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: const Color(0xFF16A34A),
-                                foregroundColor: Colors.white,
+                            if (_wooEnabled) ...[
+                              ElevatedButton.icon(
+                                onPressed: _isSyncing ? null : _handleSync,
+                                icon: _isSyncing
+                                    ? const SizedBox(
+                                        width: 16,
+                                        height: 16,
+                                        child: CircularProgressIndicator(
+                                          color: Colors.white,
+                                          strokeWidth: 2,
+                                        ),
+                                      )
+                                    : const Icon(Icons.sync),
+                                label: Text(_isSyncing ? 'Sincronizando...' : 'Sincronizar Woo'),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: const Color(0xFF16A34A),
+                                  foregroundColor: Colors.white,
+                                ),
                               ),
-                            ),
-                            const SizedBox(width: 12),
+                              const SizedBox(width: 12),
+                            ],
                             ElevatedButton.icon(
                               onPressed: () {
                                 if (_selectedTab == 0) {
@@ -797,9 +996,9 @@ class _AdminProductsViewState extends State<AdminProductsView> {
                     child: Text('Todas las categorías'),
                   ),
                   const PopupMenuDivider(),
-                  ..._categories.map((cat) => PopupMenuItem(
-                    value: cat,
-                    child: Text(cat, overflow: TextOverflow.ellipsis),
+                  ..._categories.map((cat) => PopupMenuItem<String>(
+                    value: cat.id,
+                    child: Text(cat.nombre ?? 'Sin nombre', overflow: TextOverflow.ellipsis),
                   )),
                 ],
               )
@@ -807,7 +1006,9 @@ class _AdminProductsViewState extends State<AdminProductsView> {
                 flex: 1,
                 child: DropdownButtonFormField<String>(
                   isExpanded: true,
-                  value: _selectedCategory,
+                  value: _categories.any((c) => c.id == _selectedCategory)
+                      ? _selectedCategory
+                      : null,
                   decoration: InputDecoration(
                     hintText: 'Categoría',
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
@@ -819,9 +1020,9 @@ class _AdminProductsViewState extends State<AdminProductsView> {
                       value: null,
                       child: Text('Todas las categorías'),
                     ),
-                    ..._categories.map((cat) => DropdownMenuItem(
-                          value: cat,
-                          child: Text(cat, overflow: TextOverflow.ellipsis),
+                    ..._categories.map((cat) => DropdownMenuItem<String>(
+                          value: cat.id,
+                          child: Text(cat.nombre ?? 'Sin nombre', overflow: TextOverflow.ellipsis),
                         )),
                   ],
                   onChanged: (val) {
@@ -844,8 +1045,8 @@ class _AdminProductsViewState extends State<AdminProductsView> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        double nameWidth = constraints.maxWidth < 600 
-            ? 120 
+        double nameWidth = constraints.maxWidth < 600
+            ? 120
             : (constraints.maxWidth - 400 > 250 ? constraints.maxWidth - 400 : 250);
 
         return SingleChildScrollView(
@@ -865,49 +1066,70 @@ class _AdminProductsViewState extends State<AdminProductsView> {
                   DataColumn(label: Text('Precio')),
                   DataColumn(label: Text('Acciones')),
                 ],
-                rows: _productsList.map((p) => DataRow(
-                  onSelectChanged: (selected) {
-                    if (selected == true) {
-                      context.pushNamed(
-                        ProductCreateWidget.routeName,
-                        extra: <String, dynamic>{
-                          'productRow': p,
-                        },
-                      );
-                    }
-                  },
-                  cells: [
-                    DataCell(CircleAvatar(backgroundImage: NetworkImage(((p.imagePath?.length ?? 0) > 0) ? p.imagePath?.firstOrNull ?? '' : ''))),
-                    DataCell(
-                      SizedBox(
-                        width: nameWidth,
-                        child: Text(
-                          p.nombre,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
+                rows: _productsList.map((p) {
+                  final firstImage = (p.imagePath != null && p.imagePath!.isNotEmpty)
+                      ? p.imagePath!.first
+                      : '';
+                  return DataRow(
+                    onSelectChanged: (selected) {
+                      if (selected == true) {
+                        context.pushNamed(
+                          ProductCreateWidget.routeName,
+                          extra: <String, dynamic>{
+                            'productRow': p,
+                          },
+                        );
+                      }
+                    },
+                    cells: [
+                      DataCell(
+                        CircleAvatar(
+                          backgroundColor: FlutterFlowTheme.of(context).alternate,
+                          backgroundImage:
+                              firstImage.isNotEmpty ? NetworkImage(firstImage) : null,
+                          child: firstImage.isEmpty
+                              ? Icon(Icons.inventory_2_outlined,
+                                  size: 18,
+                                  color: FlutterFlowTheme.of(context).secondaryText)
+                              : null,
                         ),
                       ),
-                    ),
-                    DataCell(Text(p.stock.toString())),
-                    DataCell(Text('\$${p.precio?.toStringAsFixed(2) ?? '0.00'}')),
-                    DataCell(Row(
-                      children: [
-                        IconButton(
-                          icon: const Icon(Icons.edit, size: 20),
-                          onPressed: () {
-                            context.pushNamed(
-                              ProductCreateWidget.routeName,
-                              extra: <String, dynamic>{
-                                'productRow': p,
-                              },
-                            );
-                          },
+                      DataCell(
+                        SizedBox(
+                          width: nameWidth,
+                          child: Text(
+                            p.nombre,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
-                        IconButton(icon: const Icon(Icons.delete, size: 20, color: Colors.red), onPressed: () {}),
-                      ],
-                    )),
-                  ],
-                )).toList(),
+                      ),
+                      DataCell(Text(p.stock.toString())),
+                      DataCell(Text('\$${p.precio?.toStringAsFixed(2) ?? '0.00'}')),
+                      DataCell(Row(
+                        children: [
+                          IconButton(
+                            icon: const Icon(Icons.edit, size: 20),
+                            tooltip: 'Editar producto',
+                            onPressed: () {
+                              context.pushNamed(
+                                ProductCreateWidget.routeName,
+                                extra: <String, dynamic>{
+                                  'productRow': p,
+                                },
+                              );
+                            },
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.delete, size: 20, color: Colors.red),
+                            tooltip: 'Eliminar producto',
+                            onPressed: () => _confirmDeleteProduct(p),
+                          ),
+                        ],
+                      )),
+                    ],
+                  );
+                }).toList(),
               ),
             ),
           ),
@@ -1038,8 +1260,18 @@ class _AdminProductsViewState extends State<AdminProductsView> {
   }
 
   Widget _buildCategoryTable() {
+    final activeStoreId = FFAppState().activeStoreId.trim();
+    if (activeStoreId.isEmpty) {
+      return const Center(child: Text('No hay una tienda activa seleccionada'));
+    }
+
     return FutureBuilder<List<CategoriasRow>>(
-      future: CategoriasTable().queryRows(queryFn: (q) => q),
+      future: CategoriasTable().queryRows(
+        queryFn: (q) => q
+            .eq('tienda_id', activeStoreId)
+            .eq('activo', true)
+            .order('nombre', ascending: true),
+      ),
       builder: (context, snapshot) {
         if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
         final categories = snapshot.data!;
@@ -1112,11 +1344,13 @@ class _AdminProductsViewState extends State<AdminProductsView> {
                             children: [
                               IconButton(
                                 icon: const Icon(Icons.edit, size: 20),
+                                tooltip: 'Editar categoría',
                                 onPressed: () => _showSimpleCategoryDialog(category),
                               ),
-                            IconButton(
+                              IconButton(
                                 icon: const Icon(Icons.delete, size: 20, color: Colors.red),
-                                onPressed: () {},
+                                tooltip: 'Eliminar categoría',
+                                onPressed: () => _confirmDeleteCategory(category),
                               ),
                             ],
                           ),

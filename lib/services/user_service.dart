@@ -1,4 +1,5 @@
 import 'package:baul_pandora/backend/supabase/supabase.dart';
+import 'package:baul_pandora/flutter_flow/nav/nav.dart';
 import 'package:flutter/material.dart';
 
 class UserService {
@@ -8,7 +9,13 @@ class UserService {
   // Variable para recordar a dónde volver después del registro/perfil
   String? _returnPath;
   String? get returnPath => _returnPath;
-  set returnPath(String? path) => _returnPath = path;
+  set returnPath(String? path) {
+    if (path == null || path.isEmpty) {
+      _returnPath = null;
+    } else if (isSafeInternalRoute(path)) {
+      _returnPath = path;
+    }
+  }
 
   /// Actualiza el perfil del usuario con nombre e imagen
   Future<Map<String, dynamic>> updateProfile({
@@ -24,7 +31,7 @@ class UserService {
       };
 
       if (imagePath != null && imagePath.isNotEmpty) {
-        updates['foto'] = imagePath;
+        updates['photo_path'] = imagePath;
       }
 
       await SupaFlow.client

@@ -10,6 +10,7 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'package:baul_pandora/services/favorites_service.dart';
 import 'package:baul_pandora/services/cart_service.dart';
 import 'package:baul_pandora/services/store_theme_service.dart';
+import 'package:baul_pandora/services/user_service.dart';
 import 'supabase_user_provider.dart';
 
 export 'package:baul_pandora/auth/base_auth_user_provider.dart';
@@ -53,8 +54,11 @@ class SupabaseAuthManager extends AuthManager
         try {
           // Initialize GoogleSignIn
           final GoogleSignIn googleSignIn = GoogleSignIn(
-            clientId: kIsWeb ? '396689225591-msso5bm3reoquf18m4quo8f1sjeeb7du.apps.googleusercontent.com' : null,
-            serverClientId: '396689225591-msso5bm3reoquf18m4quo8f1sjeeb7du.apps.googleusercontent.com',
+            clientId: kIsWeb
+                ? '396689225591-msso5bm3reoquf18m4quo8f1sjeeb7du.apps.googleusercontent.com'
+                : null,
+            serverClientId:
+                '396689225591-msso5bm3reoquf18m4quo8f1sjeeb7du.apps.googleusercontent.com',
             scopes: [
               'email',
               'profile',
@@ -69,14 +73,16 @@ class SupabaseAuthManager extends AuthManager
           }
 
           // Obtain the authentication details from the request
-          final GoogleSignInAuthentication googleAuth = await googleUser.authentication;
+          final GoogleSignInAuthentication googleAuth =
+              await googleUser.authentication;
 
           if (googleAuth.idToken == null) {
-            throw Exception('ID Token not found.');
+            throw Exception('No se recibió el token de autenticación de Google.');
           }
 
           // Sign in to Supabase with the Google ID Token
-          final AuthResponse response = await SupaFlow.client.auth.signInWithIdToken(
+          final AuthResponse response =
+              await SupaFlow.client.auth.signInWithIdToken(
             provider: OAuthProvider.google,
             idToken: googleAuth.idToken!,
             accessToken: googleAuth.accessToken,
@@ -95,10 +101,33 @@ class SupabaseAuthManager extends AuthManager
   Future deleteUser(BuildContext context) async {
     try {
       if (!loggedIn) {
-        print('Error: delete user attempted with no logged in user!');
+        debugPrint('Error: intento de eliminar usuario sin sesión activa');
         return;
       }
-      await currentUser?.delete();
+      final result = await UserService.instance.deleteAccount();
+      if (result['success'] == true) {
+        await signOut();
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).hideCurrentSnackBar();
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Tu cuenta ha sido eliminada correctamente.'),
+              backgroundColor: Color(0xFF10B981),
+            ),
+          );
+        }
+      } else if (context.mounted) {
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              result['message']?.toString() ??
+                  'No se pudo eliminar la cuenta. Intenta de nuevo.',
+            ),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
     } on AuthException catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).hideCurrentSnackBar();
@@ -116,7 +145,7 @@ class SupabaseAuthManager extends AuthManager
   }) async {
     try {
       if (!loggedIn) {
-        print('Error: update email attempted with no logged in user!');
+        debugPrint('Error: update email attempted with no logged in user!');
         return;
       }
       await currentUser?.updateEmail(email);
@@ -130,7 +159,9 @@ class SupabaseAuthManager extends AuthManager
     }
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Email change confirmation email sent')),
+      const SnackBar(
+        content: Text('Se envió un correo de confirmación para el cambio de email.'),
+      ),
     );
   }
 
@@ -141,7 +172,7 @@ class SupabaseAuthManager extends AuthManager
   }) async {
     try {
       if (!loggedIn) {
-        print('Error: update password attempted with no logged in user!');
+        debugPrint('Error: update password attempted with no logged in user!');
         return;
       }
       await currentUser?.updatePassword(newPassword);
@@ -155,7 +186,10 @@ class SupabaseAuthManager extends AuthManager
     }
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Password updated successfully')),
+      const SnackBar(
+        content: Text('Contraseña actualizada correctamente.'),
+        backgroundColor: Color(0xFF10B981),
+      ),
     );
   }
 
@@ -165,20 +199,34 @@ class SupabaseAuthManager extends AuthManager
     required BuildContext context,
     String? redirectTo,
   }) async {
+    final effectiveRedirect = redirectTo ??
+        (kIsWeb
+            ? '${Uri.base.origin}/reset-password'
+            : 'bottekia://reset-password');
     try {
-      await SupaFlow.client.auth
-          .resetPasswordForEmail(email, redirectTo: redirectTo);
+      await SupaFlow.client.auth.resetPasswordForEmail(
+        email.trim(),
+        redirectTo: effectiveRedirect,
+      );
     } on AuthException catch (e) {
       if (!context.mounted) return null;
       ScaffoldMessenger.of(context).hideCurrentSnackBar();
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error: ${e.message}')),
+        SnackBar(
+          content: Text('No se pudo enviar el enlace: ${e.message}'),
+          backgroundColor: Colors.red,
+        ),
       );
       return null;
     }
     if (!context.mounted) return null;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Password reset email sent')),
+      const SnackBar(
+        content: Text(
+          'Si el correo existe en Bottekia, recibirás un enlace para restablecer tu contraseña.',
+        ),
+        backgroundColor: Color(0xFF10B981),
+      ),
     );
   }
 
@@ -220,6 +268,8 @@ class SupabaseAuthManager extends AuthManager
       // doesn't assign the currentUser in time.
       if (authUser != null) {
         currentUser = authUser;
+        // Limpiar modo invitado al autenticarse con una cuenta real
+        FFAppState().invitado = false;
 
         // 1. Sincronizar / crear información del usuario en tabla 'usuarios'
         try {
@@ -245,7 +295,8 @@ class SupabaseAuthManager extends AuthManager
               'id': authUser.uid!,
               'email': user?.email,
               'nombre_completo': fullName,
-              if (avatarUrl != null && avatarUrl.isNotEmpty) 'photo_path': avatarUrl,
+              if (avatarUrl != null && avatarUrl.isNotEmpty)
+                'photo_path': avatarUrl,
               'rol': 'cliente',
               'created_at': DateTime.now().toIso8601String(),
             });
@@ -255,7 +306,8 @@ class SupabaseAuthManager extends AuthManager
             final updateData = <String, dynamic>{};
 
             if (fullName.isNotEmpty &&
-                (userRow.nombreCompleto == null || userRow.nombreCompleto!.isEmpty)) {
+                (userRow.nombreCompleto == null ||
+                    userRow.nombreCompleto!.isEmpty)) {
               updateData['nombre_completo'] = fullName;
               needsUpdate = true;
             }
@@ -296,26 +348,40 @@ class SupabaseAuthManager extends AuthManager
       }
       return authUser;
     } on AuthException catch (e) {
-      final errorMsg = e.message.contains('User already registered')
-          ? 'Error: The email is already in use by a different account'
-          : 'Error: ${e.message}';
-      ScaffoldMessenger.of(context).hideCurrentSnackBar();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(errorMsg)),
-      );
+      final lower = e.message.toLowerCase();
+      String errorMsg;
+      if (lower.contains('user already registered')) {
+        errorMsg = 'Este correo electrónico ya está registrado.';
+      } else if (lower.contains('invalid login credentials')) {
+        errorMsg = 'Correo o contraseña incorrectos.';
+      } else if (lower.contains('email not confirmed')) {
+        errorMsg = 'Debes confirmar tu correo electrónico antes de iniciar sesión.';
+      } else if (e.statusCode == '429' || lower.contains('rate limit')) {
+        errorMsg = 'Demasiados intentos. Espera un momento antes de volver a intentarlo.';
+      } else {
+        errorMsg = 'Error de autenticación: ${e.message}';
+      }
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(errorMsg), backgroundColor: Colors.red),
+        );
+      }
       return null;
     } catch (e) {
       String errorMsg =
-          'Error: An unexpected error occurred. Please try again.';
+          'Ocurrió un error inesperado. Por favor intenta nuevamente.';
       if (e.toString().contains('ClientException') ||
           e.toString().contains('Failed to fetch')) {
         errorMsg =
-            'Network error: Please check your internet connection or verify the Supabase Site URL in the dashboard.';
+            'Error de conexión: verifica tu acceso a internet e inténtalo nuevamente.';
       }
-      ScaffoldMessenger.of(context).hideCurrentSnackBar();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(errorMsg)),
-      );
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(errorMsg), backgroundColor: Colors.red),
+        );
+      }
       return null;
     }
   }
