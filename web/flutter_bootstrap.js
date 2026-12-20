@@ -19,7 +19,7 @@ function startAutoUpdateWatcher() {
 
   async function fetchVersionSignature() {
     try {
-      var res = await fetch('version.json?_=' + Date.now(), { cache: 'no-store' });
+      var res = await fetch('/version.json?_=' + Date.now(), { cache: 'no-store' });
       if (!res.ok) return null;
       var data = await res.json();
       return (data.version || '') + '|' + (data.build_number || '') + '|' + (data.commit || '');

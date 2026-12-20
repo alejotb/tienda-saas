@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:baul_pandora/components/main_logo/main_logo_widget.dart';
+import 'package:baul_pandora/components/top_nav/top_nav_model.dart';
 import 'package:baul_pandora/flutter_flow/flutter_flow_util.dart';
 
 class TopNavLogo extends StatelessWidget {
-  final dynamic model; // Ajustar según el tipo real del modelo
+  final TopNavModel model;
   final VoidCallback updateCallback;
 
   const TopNavLogo({super.key, required this.model, required this.updateCallback});

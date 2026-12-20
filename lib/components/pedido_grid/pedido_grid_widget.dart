@@ -287,7 +287,7 @@ class _PedidoGridWidgetState extends State<PedidoGridWidget>
               ),
               FutureBuilder<List<PedidoItemsRow>>(
                 future: PedidoItemsTable().queryRows(
-                  queryFn: (q) => q.eq(
+                  queryFn: (q) => q.eqOrNull(
                     'pedido_id',
                     widget.pedidoRow?.id,
                   ),

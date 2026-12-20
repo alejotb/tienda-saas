@@ -262,11 +262,12 @@ class _CategoriaListViewWidgetState extends State<CategoriaListViewWidget>
                                         },
                                       ) ??
                                       false;
-                              if (confirmDialogResponse) {
-                                await ProductosTable().delete(
+                              if (confirmDialogResponse &&
+                                  widget.categoriaRef?.id != null) {
+                                await CategoriasTable().delete(
                                   matchingRows: (rows) => rows.eq(
                                     'id',
-                                    widget.categoriaRef?.id,
+                                    widget.categoriaRef!.id,
                                   ),
                                 );
                               }

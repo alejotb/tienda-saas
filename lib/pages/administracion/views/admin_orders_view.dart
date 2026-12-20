@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:baul_pandora/app_state.dart';
 import 'package:baul_pandora/services/notification_service.dart';
 import 'package:baul_pandora/flutter_flow/flutter_flow_theme.dart';
 import 'package:baul_pandora/services/cart_service.dart';
@@ -43,32 +44,44 @@ class _AdminOrdersViewState extends State<AdminOrdersView> {
     setState(() => _isLoading = true);
 
     try {
+      final storeId = FFAppState().activeStoreId;
+      if (storeId.isEmpty) {
+        setState(() {
+          _orders = [];
+          _totalElements = 0;
+          _isLoading = false;
+        });
+        return;
+      }
+
       final from = (_currentPage - 1) * _pageSize;
       final to = from + _pageSize - 1;
 
-      dynamic query = SupaFlow.client.from('pedidos').select('*');
-      dynamic countQuery = SupaFlow.client.from('pedidos').select('*');
-
-      if (FFAppState().activeStoreId.isNotEmpty) {
-        query = query.eq('tienda_id', FFAppState().activeStoreId);
-        countQuery = countQuery.eq('tienda_id', FFAppState().activeStoreId);
-      }
+      dynamic query = SupaFlow.client
+          .from('pedidos')
+          .select('*')
+          .eq('tienda_id', storeId);
+      dynamic countQuery = SupaFlow.client
+          .from('pedidos')
+          .select('id')
+          .eq('tienda_id', storeId);
 
       if (_selectedStatus != 'todos') {
         query = query.eq('status', _selectedStatus);
         countQuery = countQuery.eq('status', _selectedStatus);
       }
 
-      if (_searchQuery.isNotEmpty) {
-        query = query.or('id.ilike.%$_searchQuery%,email_cliente.ilike.%$_searchQuery%,nombre_cliente.ilike.%$_searchQuery%');
-        countQuery = countQuery.or('id.ilike.%$_searchQuery%,email_cliente.ilike.%$_searchQuery%,nombre_cliente.ilike.%$_searchQuery%');
+      final sanitizedQuery = _searchQuery.replaceAll(RegExp(r'[,()%]'), '').trim();
+      if (sanitizedQuery.isNotEmpty) {
+        query = query.or('email_cliente.ilike.%$sanitizedQuery%,nombre_cliente.ilike.%$sanitizedQuery%');
+        countQuery = countQuery.or('email_cliente.ilike.%$sanitizedQuery%,nombre_cliente.ilike.%$sanitizedQuery%');
       }
 
       final countRes = await countQuery.count(CountOption.exact);
       final int total = countRes.count ?? 0;
 
       final dataRes = await query
-          .order('fecha_creacion', ascending: false)
+          .order('created_at', ascending: false)
           .range(from, to);
 
       final pageOrders = (dataRes as List).map((r) => PedidosRow(r)).toList();
@@ -115,23 +128,27 @@ class _AdminOrdersViewState extends State<AdminOrdersView> {
       await CartService.instance.syncPendingBalance(orderId);
       
       // Enviar notificación al usuario si el pago fue aprobado o rechazado
-      final user = await SupaFlow.client.from('pedidos').select('user_id').eq('id', orderId).single();
-      final userId = user['user_id'];
-      
-      if (userId != null) {
+      final orderRow = await SupaFlow.client
+          .from('pedidos')
+          .select('cliente_id')
+          .eq('id', orderId)
+          .maybeSingle();
+      final userId = orderRow?['cliente_id']?.toString();
+
+      if (userId != null && userId.isNotEmpty) {
         if (newStatus == 'aprobado' || newStatus == 'confirmado') {
           await NotificationService.instance.send(
-            userId, 
-            'Pago Aprobado ✅', 
+            [userId],
+            'Pago Aprobado ✅',
             'Tu pago ha sido verificado exitosamente. Tu pedido está en proceso.',
-            type: 'pago'
+            type: 'pago',
           );
         } else if (newStatus == 'rechazado' || newStatus == 'con_error') {
           await NotificationService.instance.send(
-            userId, 
-            'Pago Rechazado ❌', 
+            [userId],
+            'Pago Rechazado ❌',
             'Hubo un problema con tu comprobante de pago. Por favor, verifica los datos y vuelve a intentarlo.',
-            type: 'pago'
+            type: 'pago',
           );
         }
       }

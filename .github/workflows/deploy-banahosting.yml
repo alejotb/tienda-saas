@@ -21,23 +21,11 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Create .env from GitHub Secrets
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-        run: |
-          cat <<EOF > .env
-          SUPABASE_URL=${SUPABASE_URL}
-          SUPABASE_ANON_KEY=${SUPABASE_ANON_KEY}
-          GEMINI_API_KEY=${GEMINI_API_KEY}
-          OPENROUTER_API_KEY=${OPENROUTER_API_KEY}
-          TASA_BCV_API_URL=https://ve.dolarapi.com/v1/dolares/oficial
-          EOF
-
       - name: Install dependencies
         run: flutter pub get
+
+      - name: Run automated tests
+        run: flutter test
 
       - name: Build Web Release
         env:
