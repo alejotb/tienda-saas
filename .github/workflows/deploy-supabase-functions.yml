@@ -30,8 +30,9 @@ jobs:
           PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
         run: |
           set -euo pipefail
-          REF="${PROJECT_REF:-oxklenzljlffrlyoavag}"
-          echo "Deploying Edge Functions to project: ${REF}"
+          RAW_REF="${PROJECT_REF:-oxklenzljlffrlyoavag}"
+          REF=$(echo "$RAW_REF" | sed -E 's|^https?://||; s|\..*$||; s|/.*$||')
+          echo "Deploying Edge Functions to project ref: ${REF}"
           supabase functions deploy ai-analyze-product --project-ref "$REF"
           supabase functions deploy ai-verify-payment --project-ref "$REF"
           supabase functions deploy delete-user --project-ref "$REF"
