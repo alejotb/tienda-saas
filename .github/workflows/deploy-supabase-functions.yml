@@ -33,8 +33,8 @@ jobs:
           RAW_REF="${PROJECT_REF:-oxklenzljlffrlyoavag}"
           REF=$(echo "$RAW_REF" | sed -E 's|^https?://||; s|\..*$||; s|/.*$||')
           echo "Deploying Edge Functions to project ref: ${REF}"
-          supabase functions deploy ai-analyze-product --project-ref "$REF"
-          supabase functions deploy ai-verify-payment --project-ref "$REF"
-          supabase functions deploy delete-user --project-ref "$REF"
-          supabase functions deploy sync-woocommerce --project-ref "$REF"
-          supabase functions deploy woocommerce-webhook --project-ref "$REF" --no-verify-jwt
+          supabase functions deploy ai-analyze-product --remote="$REF"
+          supabase functions deploy ai-verify-payment --remote="$REF"
+          supabase functions deploy delete-user --remote="$REF"
+          supabase functions deploy sync-woocommerce --remote="$REF"
+          supabase functions deploy woocommerce-webhook --remote="$REF" --no-verify-jwt
