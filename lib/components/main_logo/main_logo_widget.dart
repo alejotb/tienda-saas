@@ -49,7 +49,7 @@ class _MainLogoWidgetState extends State<MainLogoWidget> {
         hoverColor: Colors.transparent,
         highlightColor: Colors.transparent,
         onTap: () async {
-          context.pushNamed(MainHomePageWidget.routeName);
+          context.go('/');
         },
         child: _buildDefaultLogo(context),
       );
@@ -66,7 +66,14 @@ class _MainLogoWidgetState extends State<MainLogoWidget> {
           hoverColor: Colors.transparent,
           highlightColor: Colors.transparent,
           onTap: () async {
-            context.pushNamed(MainHomePageWidget.routeName);
+            if (store != null && store.slug.isNotEmpty) {
+              context.goNamed(
+                StorefrontResolverPage.storeRouteName,
+                pathParameters: {'slug': store.slug},
+              );
+            } else {
+              context.go('/');
+            }
           },
           child: store != null
               ? _buildStoreBranding(context, store)

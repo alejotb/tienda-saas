@@ -10,6 +10,7 @@ import 'package:baul_pandora/flutter_flow/flutter_flow_util.dart';
 import 'package:baul_pandora/auth/supabase_auth/auth_util.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:baul_pandora/services/store_theme_service.dart';
 import 'full_cart_view_model.dart';
 import 'package:baul_pandora/index.dart';
 
@@ -35,13 +36,18 @@ class _FullCartViewWidgetState extends State<FullCartViewWidget> {
   late FullCartViewModel _model;
   final scaffoldKey = GlobalKey<ScaffoldState>();
 
+  bool get _storeAllowsApartados =>
+      StoreThemeService.instance.currentStore?.permiteApartados == true;
+
   @override
   void initState() {
     super.initState();
     _model = FullCartViewModel();
     _model.initState(context);
     _model.validateCartStock(context);
-    _model.loadApartados();
+    if (_storeAllowsApartados) {
+      _model.loadApartados();
+    }
     _model.updateSelectedTotal();
   }
 
@@ -56,19 +62,12 @@ class _FullCartViewWidgetState extends State<FullCartViewWidget> {
   }
 
   void _navigateToApartadoPayment() async {
+    if (!_storeAllowsApartados) return;
     final cartDetails = _model.selectedItemsDetails.toList();
     final apartadosDetails = _model.selectedApartadosDetails.toList();
-    
-    debugPrint('DEBUG: Navegando a pago. CartDetails: $cartDetails');
-    debugPrint('DEBUG: Navegando a pago. ApartadosDetails: $apartadosDetails');
-    
-    // Combinar listas. 
     final combinedProductDetails = [...cartDetails, ...apartadosDetails];
-    
-    debugPrint('DEBUG: Navegando a pago. Combined: $combinedProductDetails');
-    
     if (combinedProductDetails.isEmpty) return;
-    
+
     context.pushNamed(
       ApartadoPaymentPage.routeName,
       queryParameters: {
@@ -107,6 +106,9 @@ class _FullCartViewWidgetState extends State<FullCartViewWidget> {
   }
 
   Widget _buildTabSelector() {
+    if (!_storeAllowsApartados) {
+      return const SizedBox.shrink();
+    }
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
       child: Row(
@@ -146,6 +148,7 @@ class _FullCartViewWidgetState extends State<FullCartViewWidget> {
   }
 
   Widget _buildLeftColumn(BuildContext context) {
+    final showCarrito = !_storeAllowsApartados || _model.activeTab == 'carrito';
     return Container(
       decoration: BoxDecoration(
         color: FlutterFlowTheme.of(context).secondaryBackground,
@@ -164,7 +167,7 @@ class _FullCartViewWidgetState extends State<FullCartViewWidget> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _buildTabSelector(),
-            if (_model.activeTab == 'carrito') ...[
+            if (showCarrito) ...[
               const SelectionHeaderComponent(),
               CartListComponent(
                 items: FFAppState().itemsCarrito.toList(),
@@ -240,10 +243,13 @@ class _FullCartViewWidgetState extends State<FullCartViewWidget> {
             totalPagado: model.totalPagado,
             total: model.total,
             bcvRate: model.bcvRateGetter,
-            onApartar: () => _navigateToApartadoPayment(),
+            onApartar: _storeAllowsApartados ? () => _navigateToApartadoPayment() : null,
+            onApartadoCreado: () {
+              _model.validateCartStock(context);
+              _model.updateSelectedTotal();
+              safeSetState(() {});
+            },
             onComprar: () {
-              debugPrint(
-                  'DEBUG: selectedItemsDetails antes de enviar: ${model.selectedItemsDetails}');
               context.pushNamed(
                 CheckoutFullPageWidget.routeName,
                 queryParameters: {
@@ -255,10 +261,8 @@ class _FullCartViewWidgetState extends State<FullCartViewWidget> {
                           'cantidad': item['cantidad'] ?? 1
                         }),
                     ...model.selectedApartadosDetails
-                        .where((item) => item['id'] != null) // Filtrar nulos
+                        .where((item) => item['id'] != null)
                         .map((item) {
-                      debugPrint(
-                          'DEBUG: Enviando ID de apartado: ${item['id']}');
                       return {
                         'id': item['id'],
                         'cantidad': item['cantidad'] ?? 1,
@@ -266,12 +270,11 @@ class _FullCartViewWidgetState extends State<FullCartViewWidget> {
                       };
                     })
                   ]),
-                  'totalPagado': model.totalPagado.toString(),
-                  'bcvRate': model.bcvRateGetter.toString(),
                 },
               );
             },
-            isApartarEnabled: model.selectedItemIds.isNotEmpty &&
+            isApartarEnabled: _storeAllowsApartados &&
+                model.selectedItemIds.isNotEmpty &&
                 model.apartadosSeleccionados.isEmpty,
             isComprarEnabled: model.selectedItemIds.isNotEmpty ||
                 model.apartadosSeleccionados.isNotEmpty,

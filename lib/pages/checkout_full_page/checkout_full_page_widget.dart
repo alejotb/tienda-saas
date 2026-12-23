@@ -2,6 +2,8 @@ import 'package:baul_pandora/auth/supabase_auth/auth_util.dart';
 import 'package:baul_pandora/backend/schema/structs/index.dart';
 import 'package:baul_pandora/backend/supabase/supabase.dart';
 import 'package:baul_pandora/services/cart_service.dart';
+import 'package:baul_pandora/services/exchange_rate_service.dart';
+import 'package:baul_pandora/services/store_theme_service.dart';
 import 'package:baul_pandora/components/top_nav/top_nav_widget.dart';
 import 'components/checkout_breadcrumbs.dart';
 import 'components/checkout_address_section.dart';
@@ -20,7 +22,6 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:provider/provider.dart';
 import 'checkout_full_page_model.dart';
-import 'package:file_picker/file_picker.dart';
 export 'checkout_full_page_model.dart';
 
 class CheckoutFullPageWidget extends StatefulWidget {
@@ -64,6 +65,24 @@ class _CheckoutFullPageWidgetState extends State<CheckoutFullPageWidget>
 
     // On page load action.
     SchedulerBinding.instance.addPostFrameCallback((_) async {
+      // Si la tienda no permite invitados y el usuario no inició sesión, redirigir a login
+      final store = StoreThemeService.instance.currentStore;
+      if (!loggedIn && store != null && !store.permiteInvitados) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Esta tienda requiere iniciar sesión para completar tu compra.'),
+              backgroundColor: Colors.orange,
+            ),
+          );
+          context.pushNamed(
+            'loginPage',
+            queryParameters: {'isClientStoreMode': 'true'},
+          );
+        }
+        return;
+      }
+
       if (widget.productIdsJson != null) {
         await _model.initializeProducts(widget.productIdsJson);
         safeSetState(() {});
@@ -71,13 +90,12 @@ class _CheckoutFullPageWidgetState extends State<CheckoutFullPageWidget>
 
       _model.stepNumber = 1;
       _model.pedidoId = widget.pedidoId;
-      if (widget.totalPagado != null) {
-        _model.saldoApartados = double.tryParse(widget.totalPagado!);
-      }
-      debugPrint('DEBUG: bcvRate recibido en Checkout: ${widget.bcvRate}');
-      if (widget.bcvRate != null) {
-        _model.bcvRate = double.tryParse(widget.bcvRate!);
-      }
+
+      // Obtener tasa BCV desde el servicio oficial (nunca confiar en parámetros de URL)
+      try {
+        _model.bcvRate = await ExchangeRateService.instance.getBcvRate();
+      } catch (_) {}
+
       if (_model.pedidoId != null) {
         await _model.fetchPendingBalance();
       }

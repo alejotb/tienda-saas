@@ -168,7 +168,10 @@ class AdminOrderDetailsModal extends StatelessWidget {
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 8.0),
                       child: InkWell(
-                        onTap: () => _launchURL(payment['comprobante_url']),
+                        onTap: () => _showProofViewer(
+                          context,
+                          payment['comprobante_url'].toString(),
+                        ),
                         child: Container(
                           padding: const EdgeInsets.all(8),
                           decoration: BoxDecoration(
@@ -316,9 +319,125 @@ class AdminOrderDetailsModal extends StatelessWidget {
     );
   }
 
-  void _launchURL(String url) {
-    // Implementación simplificada para el ejemplo
-    // En una app real usaríamos url_launcher
-    print('Lanzando URL del comprobante: $url');
+  Future<String> _resolveProofUrl(String rawUrl) async {
+    final trimmed = rawUrl.trim();
+    if (trimmed.isEmpty) return '';
+
+    // Extraer la ruta interna dentro del bucket `comprobantes` para firmar URL temporal
+    String? objectPath;
+    if (!trimmed.startsWith('http://') && !trimmed.startsWith('https://')) {
+      objectPath = trimmed.replaceFirst(RegExp(r'^/+'), '');
+    } else {
+      final marker = '/comprobantes/';
+      final idx = trimmed.indexOf(marker);
+      if (idx != -1) {
+        objectPath = Uri.decodeComponent(
+          trimmed.substring(idx + marker.length).split('?').first,
+        );
+      }
+    }
+
+    if (objectPath != null && objectPath.isNotEmpty) {
+      try {
+        final signed = await SupaFlow.client.storage
+            .from('comprobantes')
+            .createSignedUrl(objectPath, 300);
+        if (signed.isNotEmpty) return signed;
+      } catch (e) {
+        debugPrint('Fallback a URL original de comprobante: $e');
+      }
+    }
+    return trimmed;
+  }
+
+  Future<void> _showProofViewer(BuildContext context, String rawUrl) async {
+    final resolvedUrl = await _resolveProofUrl(rawUrl);
+    if (!context.mounted) return;
+    if (resolvedUrl.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No se encontró un enlace válido para el comprobante.')),
+      );
+      return;
+    }
+
+    await showDialog(
+      context: context,
+      builder: (dialogCtx) => Dialog(
+        backgroundColor: Colors.black87,
+        insetPadding: const EdgeInsets.all(16),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 760, maxHeight: 720),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                child: Row(
+                  children: [
+                    const Icon(Icons.receipt_long_rounded, color: Colors.white),
+                    const SizedBox(width: 8),
+                    const Expanded(
+                      child: Text(
+                        'Comprobante de pago',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 16,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Abrir en nueva pestaña',
+                      icon: const Icon(Icons.open_in_new_rounded, color: Colors.white),
+                      onPressed: () => launchURL(resolvedUrl),
+                    ),
+                    IconButton(
+                      tooltip: 'Cerrar',
+                      icon: const Icon(Icons.close_rounded, color: Colors.white),
+                      onPressed: () => Navigator.of(dialogCtx).pop(),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: InteractiveViewer(
+                  minScale: 0.75,
+                  maxScale: 4.0,
+                  child: Center(
+                    child: Image.network(
+                      resolvedUrl,
+                      fit: BoxFit.contain,
+                      loadingBuilder: (context, child, progress) {
+                        if (progress == null) return child;
+                        return const Center(
+                          child: CircularProgressIndicator(color: Colors.white),
+                        );
+                      },
+                      errorBuilder: (_, __, ___) => Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.broken_image_outlined, color: Colors.white70, size: 48),
+                          const SizedBox(height: 10),
+                          const Text(
+                            'No se pudo cargar la vista previa del comprobante.',
+                            style: TextStyle(color: Colors.white70),
+                          ),
+                          const SizedBox(height: 12),
+                          OutlinedButton.icon(
+                            onPressed: () => launchURL(resolvedUrl),
+                            icon: const Icon(Icons.open_in_new_rounded, color: Colors.white),
+                            label: const Text('Abrir externamente', style: TextStyle(color: Colors.white)),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

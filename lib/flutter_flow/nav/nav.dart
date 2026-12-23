@@ -59,6 +59,7 @@ class AppStateNotifier extends ChangeNotifier {
   BaseAuthUser? user;
   UsuariosRow? currentUserRow;
   StoreData? currentStore;
+  StoreData? customDomainStore;
   Map<String, bool> activePermissions = const {};
   bool get hasStore => currentStore != null;
   bool get isSuperAdmin => currentUserRow?.isSuperAdmin ?? false;
@@ -195,15 +196,19 @@ class AppStateNotifier extends ChangeNotifier {
 }
 
 Widget _getInitialHomeWidget(AppStateNotifier appStateNotifier) {
+  // Si entró desde un dominio personalizado activo, abrir directo su catálogo público
+  if (appStateNotifier.customDomainStore != null) {
+    return const NavBarPage(initialPage: 'mainHomePage');
+  }
   if (!appStateNotifier.loggedIn) {
-    return const LoginPageWidget();
+    return const LandingPageWidget();
   }
   // Si el usuario autenticado posee/administra una tienda o es super_admin ➔ Administración
   if (appStateNotifier.hasAdminAccess) {
     return const AdminDashboardPage();
   }
   // Si es un usuario logueado sin tienda registrada ➔ Vista cliente
-  return const NavBarPage();
+  return const NavBarPage(initialPage: 'mainHomePage');
 }
 
 Widget _adminGuardFallback(AppStateNotifier appStateNotifier) {
@@ -224,6 +229,26 @@ GoRouter createRouter(AppStateNotifier appStateNotifier) => GoRouter(
           name: '_initialize',
           path: '/',
           builder: (context, _) => _getInitialHomeWidget(appStateNotifier),
+        ),
+        FFRoute(
+          name: LandingPageWidget.routeName,
+          path: LandingPageWidget.routePath,
+          builder: (context, _) => const LandingPageWidget(),
+        ),
+        FFRoute(
+          name: StorefrontResolverPage.storeRouteName,
+          path: StorefrontResolverPage.storeRoutePath,
+          builder: (context, params) => StorefrontResolverPage(
+            slug: params.getParam('slug', ParamType.String) ?? '',
+          ),
+        ),
+        FFRoute(
+          name: StorefrontResolverPage.productRouteName,
+          path: StorefrontResolverPage.productRoutePath,
+          builder: (context, params) => StorefrontResolverPage(
+            slug: params.getParam('slug', ParamType.String) ?? '',
+            productId: params.getParam('productId', ParamType.String),
+          ),
         ),
         FFRoute(
           name: MainHomePageWidget.routeName,
@@ -251,6 +276,10 @@ GoRouter createRouter(AppStateNotifier appStateNotifier) => GoRouter(
             productRef: params.getParam<ProductosRow>(
               'productRef',
               ParamType.SupabaseRow,
+            ),
+            productId: params.getParam<String>(
+              'productId',
+              ParamType.String,
             ),
           ),
         ),
@@ -391,14 +420,6 @@ GoRouter createRouter(AppStateNotifier appStateNotifier) => GoRouter(
               'productIdsJson',
               ParamType.String,
             ),
-            totalPagado: params.getParam<String>(
-              'totalPagado',
-              ParamType.String,
-            ),
-            bcvRate: params.getParam<String>(
-              'bcvRate',
-              ParamType.String,
-            ),
           ),
         ),
         FFRoute(
@@ -407,7 +428,8 @@ GoRouter createRouter(AppStateNotifier appStateNotifier) => GoRouter(
           builder: (context, params) => LoginPageWidget(
             fromPage: params.getParam('fromPage', ParamType.String),
             isClientStoreMode: params.getParam('isClientStoreMode', ParamType.bool) ??
-                FFAppState().activeStoreId.isNotEmpty,
+                (appStateNotifier.customDomainStore != null ||
+                    FFAppState().activeStoreId.isNotEmpty),
           ),
         ),
         FFRoute(
@@ -521,22 +543,6 @@ GoRouter createRouter(AppStateNotifier appStateNotifier) => GoRouter(
                 : const AdministracionWidget();
           },
         ),
-        FFRoute(
-          name: ProductEditWidget.routeName,
-          path: ProductEditWidget.routePath,
-          builder: (context, params) {
-            if (!appStateNotifier.hasAdminAccess) {
-              return _adminGuardFallback(appStateNotifier);
-            }
-            return ProductEditWidget(
-              productoRef: params.getParam<ProductosRow>(
-                'productoRef',
-                ParamType.SupabaseRow,
-              ),
-            );
-          },
-        ),
-
       ].map((r) => r.toRoute(appStateNotifier)).toList(),
     );
 

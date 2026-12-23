@@ -1,8 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'package:baul_pandora/backend/supabase/supabase.dart';
 import 'package:baul_pandora/auth/supabase_auth/auth_util.dart';
-import 'package:baul_pandora/flutter_flow/random_data_util.dart' as random_data;
+import 'package:baul_pandora/services/cart_service.dart';
 
 class WhatsAppOrderCustomerInfo {
   final String name;
@@ -45,13 +44,29 @@ class WhatsAppOrderItem {
     final sub = (map['subtotal'] as num?)?.toDouble() ?? (qty * price);
 
     return WhatsAppOrderItem(
-      id: map['id']?.toString() ?? '',
+      id: (map['idProducto'] ?? map['id'])?.toString() ?? '',
       nombre: map['nombre']?.toString() ?? 'Producto',
       cantidad: qty,
       precioUnitario: price,
       subtotal: sub,
     );
   }
+}
+
+class WhatsAppOrderResult {
+  final bool success;
+  final bool launchedWhatsApp;
+  final String? pedidoId;
+  final double? serverTotal;
+  final String? errorMessage;
+
+  const WhatsAppOrderResult({
+    required this.success,
+    this.launchedWhatsApp = false,
+    this.pedidoId,
+    this.serverTotal,
+    this.errorMessage,
+  });
 }
 
 class WhatsAppOrderService {
@@ -65,11 +80,23 @@ class WhatsAppOrderService {
     // Formato Venezuela (0412, 0414, 0424, 0416, 0426) -> 58412...
     if (cleaned.startsWith('0') && cleaned.length == 11) {
       cleaned = '58${cleaned.substring(1)}';
-    } else if (cleaned.length == 10 && (cleaned.startsWith('412') || cleaned.startsWith('414') || cleaned.startsWith('424') || cleaned.startsWith('416') || cleaned.startsWith('426'))) {
+    } else if (cleaned.length == 10 &&
+        (cleaned.startsWith('412') ||
+            cleaned.startsWith('414') ||
+            cleaned.startsWith('424') ||
+            cleaned.startsWith('416') ||
+            cleaned.startsWith('426'))) {
       cleaned = '58$cleaned';
     }
 
     return cleaned;
+  }
+
+  /// Verifica si un número de teléfono es válido para abrir WhatsApp (sin placeholders).
+  bool hasValidWhatsAppPhone(String? rawPhone) {
+    if (rawPhone == null || rawPhone.trim().isEmpty) return false;
+    final cleaned = cleanPhoneNumber(rawPhone);
+    return cleaned.length >= 10 && cleaned != '584120000000';
   }
 
   /// Construye el mensaje de texto estructurado y formateado para WhatsApp
@@ -85,12 +112,14 @@ class WhatsAppOrderService {
 
     buffer.writeln('🛍️ *NUEVO PEDIDO - $storeName*');
     buffer.writeln('📋 *Pedido:* #$orderNumber');
-    buffer.writeln('📅 *Fecha:* ${DateTime.now().day}/${DateTime.now().month}/${DateTime.now().year}');
+    buffer.writeln(
+        '📅 *Fecha:* ${DateTime.now().day}/${DateTime.now().month}/${DateTime.now().year}');
     buffer.writeln('----------------------------------');
     buffer.writeln('📦 *PRODUCTOS:*');
 
     for (final item in items) {
-      buffer.writeln('• ${item.cantidad}x ${item.nombre} (\$${item.precioUnitario.toStringAsFixed(2)} c/u) = *\$${item.subtotal.toStringAsFixed(2)}*');
+      buffer.writeln(
+          '• ${item.cantidad}x ${item.nombre} (\$${item.precioUnitario.toStringAsFixed(2)} c/u) = *\$${item.subtotal.toStringAsFixed(2)}*');
     }
 
     buffer.writeln('----------------------------------');
@@ -98,22 +127,27 @@ class WhatsAppOrderService {
 
     if (bcvRate != null && bcvRate > 0) {
       final totalBs = totalUsd * bcvRate;
-      buffer.writeln('🇻🇪 *Equivalente en Bs:* Bs. ${totalBs.toStringAsFixed(2)} (Tasa: $bcvRate)');
+      buffer.writeln(
+          '🇻🇪 *Equivalente en Bs:* Bs. ${totalBs.toStringAsFixed(2)} (Tasa: ${bcvRate.toStringAsFixed(2)})');
     }
 
     buffer.writeln('----------------------------------');
     buffer.writeln('📍 *DATOS DE ENTREGA & CLIENTE:*');
     buffer.writeln('👤 *Nombre:* ${customer.name}');
     buffer.writeln('📞 *Teléfono:* ${customer.phone}');
-    buffer.writeln('🚚 *Tipo:* ${customer.deliveryType == 'retiro' ? 'Retiro en Tienda' : 'Envío a Domicilio'}');
+    buffer.writeln(
+        '🚚 *Tipo:* ${customer.deliveryType == 'retiro' ? 'Retiro en Tienda' : 'Envío a Domicilio'}');
 
-    if (customer.deliveryType != 'retiro' && customer.address != null && customer.address!.isNotEmpty) {
+    if (customer.deliveryType != 'retiro' &&
+        customer.address != null &&
+        customer.address!.isNotEmpty) {
       buffer.writeln('🏠 *Dirección:* ${customer.address}');
     }
 
     buffer.writeln('💳 *Método de Pago:* ${customer.paymentMethod}');
 
-    if (customer.paymentReference != null && customer.paymentReference!.isNotEmpty) {
+    if (customer.paymentReference != null &&
+        customer.paymentReference!.isNotEmpty) {
       buffer.writeln('🔢 *Referencia:* ${customer.paymentReference}');
     }
 
@@ -122,13 +156,15 @@ class WhatsAppOrderService {
     }
 
     buffer.writeln('----------------------------------');
-    buffer.writeln('✅ *¡Por favor confirma la disponibilidad y datos de pago para procesar mi orden!*');
+    buffer.writeln(
+        '✅ *¡Por favor confirma la disponibilidad y datos de pago para procesar mi orden!*');
 
     return buffer.toString();
   }
 
-  /// Crea el pedido en Supabase vinculado a la tienda y abre WhatsApp
-  Future<bool> submitAndOpenWhatsApp({
+  /// Crea el pedido de forma segura en Supabase (`crear_pedido_seguro`) y abre WhatsApp.
+  /// Falla de forma explícita si el teléfono es inválido o si el servidor rechaza el pedido (ej. sin stock).
+  Future<WhatsAppOrderResult> submitAndOpenWhatsApp({
     required String storeId,
     required String storeName,
     required String? storePhone,
@@ -137,76 +173,92 @@ class WhatsAppOrderService {
     double? bcvRate,
     required WhatsAppOrderCustomerInfo customer,
   }) async {
-    final orderNum = random_data.randomInteger(1000, 9999).toString();
-
-    // 1. Guardar el pedido en Supabase
-    String? pedidoId;
-    try {
-      final paymentDetails = {
-        'metodo': customer.paymentMethod,
-        'referencia': customer.paymentReference ?? '',
-        'canal': 'whatsapp',
-        'cliente_nombre': customer.name,
-        'cliente_telefono': customer.phone,
-        'notas': customer.notes ?? '',
-      };
-
-      final shippingAddress = {
-        'nombre_receptor': customer.name,
-        'telefono': customer.phone,
-        'tipo_entrega': customer.deliveryType,
-        'direccion': customer.address ?? 'Retiro en Tienda',
-      };
-
-      final newPedido = await SupaFlow.client.from('pedidos').insert({
-        'user_id': currentUserUid.isNotEmpty ? currentUserUid : null,
-        'tienda_id': storeId.isNotEmpty ? storeId : null,
-        'status': 'pendiente',
-        'total_price': totalUsd,
-        'paid_amount_usd': 0.0,
-        'shipping_address': shippingAddress,
-        'datos_pago': paymentDetails,
-        'pedido_nombre': 'Order #$orderNum (WhatsApp)',
-        'created_at': DateTime.now().toIso8601String(),
-      }).select('id').single();
-
-      pedidoId = newPedido['id']?.toString();
-
-      // Guardar ítems del pedido
-      if (pedidoId != null) {
-        final itemsToInsert = items.map((item) => {
-          'pedido_id': pedidoId,
-          'product_id': item.id,
-          'quantity': item.cantidad,
-          'price_at_purchase': item.precioUnitario,
-        }).toList();
-
-        await SupaFlow.client.from('pedido_items').insert(itemsToInsert);
-      }
-    } catch (e) {
-      debugPrint('Nota: Guardado de pedido WhatsApp en Supabase: $e');
+    if (storeId.trim().isEmpty) {
+      return const WhatsAppOrderResult(
+        success: false,
+        errorMessage: 'No hay una tienda activa para registrar el pedido.',
+      );
     }
 
-    // 2. Formatear y abrir WhatsApp
+    if (!hasValidWhatsAppPhone(storePhone)) {
+      return const WhatsAppOrderResult(
+        success: false,
+        errorMessage: 'Esta tienda no tiene un número de WhatsApp válido configurado.',
+      );
+    }
+
+    final paymentDetails = <String, dynamic>{
+      'tipo': customer.paymentMethod,
+      'metodo': customer.paymentMethod,
+      'referencia': customer.paymentReference ?? '',
+      'canal': 'whatsapp',
+      'cliente_nombre': customer.name,
+      'cliente_telefono': customer.phone,
+      'notas': customer.notes ?? '',
+    };
+
+    final shippingAddress = <String, dynamic>{
+      'nombre_receptor': customer.name,
+      'telefono': customer.phone,
+      'tipo_entrega': customer.deliveryType,
+      'direccion': customer.deliveryType == 'retiro'
+          ? 'Retiro en Tienda'
+          : (customer.address ?? ''),
+    };
+
+    // 1. Registrar el pedido de forma atómica en el servidor (calcula precios y descuenta stock)
+    final rpcResult = await CartService.instance.createOrderSecure(
+      storeId: storeId,
+      items: items
+          .map((item) => {'product_id': item.id, 'quantity': item.cantidad})
+          .toList(),
+      shippingAddress: shippingAddress,
+      datosPago: paymentDetails,
+      nombreCliente: customer.name,
+      emailCliente: currentUserEmail.isNotEmpty ? currentUserEmail : null,
+      telefonoCliente: customer.phone,
+      esApartado: false,
+    );
+
+    if (!rpcResult.success || rpcResult.pedidoId == null) {
+      return WhatsAppOrderResult(
+        success: false,
+        errorMessage: rpcResult.errorMessage ??
+            'No se pudo registrar el pedido en la tienda. Intenta nuevamente.',
+      );
+    }
+
+    final shortCode = rpcResult.pedidoId!.length >= 8
+        ? rpcResult.pedidoId!.substring(0, 8).toUpperCase()
+        : rpcResult.pedidoId!.toUpperCase();
+    final verifiedTotal = rpcResult.total > 0 ? rpcResult.total : totalUsd;
+
+    // 2. Formatear y abrir WhatsApp con el total y código confirmado por el servidor
     final message = formatOrderMessage(
       storeName: storeName,
-      orderNumber: orderNum,
+      orderNumber: shortCode,
       items: items,
-      totalUsd: totalUsd,
+      totalUsd: verifiedTotal,
       bcvRate: bcvRate,
       customer: customer,
     );
 
-    final rawPhone = (storePhone != null && storePhone.isNotEmpty) ? storePhone : '584120000000';
-    final targetPhone = cleanPhoneNumber(rawPhone);
+    final targetPhone = cleanPhoneNumber(storePhone!);
     final url = 'https://wa.me/$targetPhone?text=${Uri.encodeComponent(message)}';
 
+    bool launched = false;
     try {
       final uri = Uri.parse(url);
-      return await launchUrl(uri, mode: LaunchMode.externalApplication);
+      launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
     } catch (e) {
       debugPrint('Error abriendo enlace de WhatsApp: $e');
-      return false;
     }
+
+    return WhatsAppOrderResult(
+      success: true,
+      launchedWhatsApp: launched,
+      pedidoId: rpcResult.pedidoId,
+      serverTotal: verifiedTotal,
+    );
   }
 }

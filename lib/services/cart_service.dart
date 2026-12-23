@@ -1,26 +1,152 @@
+import 'dart:typed_data';
+import 'package:cross_file/cross_file.dart';
+import 'package:flutter/material.dart';
 import 'package:baul_pandora/app_state.dart';
-import 'package:baul_pandora/backend/supabase/supabase.dart';
-import 'package:baul_pandora/services/image_optimizer_service.dart';
+import 'package:baul_pandora/auth/supabase_auth/auth_util.dart';
 import 'package:baul_pandora/backend/schema/structs/carrito_struct.dart';
 import 'package:baul_pandora/backend/schema/structs/index.dart';
-import 'package:baul_pandora/auth/supabase_auth/auth_util.dart';
-import 'dart:io';
-import 'dart:typed_data';
-import 'package:flutter/material.dart';
+import 'package:baul_pandora/backend/supabase/supabase.dart';
+import 'package:baul_pandora/services/image_optimizer_service.dart';
+import 'package:baul_pandora/services/store_theme_service.dart';
+
+class SecureOrderResult {
+  final bool success;
+  final String? pedidoId;
+  final double subtotal;
+  final double descuento;
+  final double total;
+  final String status;
+  final String? errorMessage;
+
+  const SecureOrderResult({
+    required this.success,
+    this.pedidoId,
+    this.subtotal = 0.0,
+    this.descuento = 0.0,
+    this.total = 0.0,
+    this.status = 'pendiente',
+    this.errorMessage,
+  });
+}
 
 class CartService {
   static final CartService instance = CartService._internal();
   CartService._internal();
 
+  String get _activeStoreId {
+    final fromTheme = StoreThemeService.instance.currentStore?.id ?? '';
+    if (fromTheme.isNotEmpty) return fromTheme;
+    return FFAppState().activeStoreId;
+  }
+
+  /// Ejecuta el RPC transaccional `crear_pedido_seguro` en Supabase.
+  /// Calcula precios autoritativos, valida stock, descuenta inventario una sola vez
+  /// y registra pedido + pedido_items + inventory_logs + pago inicial pendiente.
+  Future<SecureOrderResult> createOrderSecure({
+    required String storeId,
+    required List<Map<String, dynamic>> items,
+    required Map<String, dynamic> shippingAddress,
+    required Map<String, dynamic> datosPago,
+    String? nombreCliente,
+    String? emailCliente,
+    String? telefonoCliente,
+    bool esApartado = false,
+    String? codigoCupon,
+  }) async {
+    if (storeId.trim().isEmpty) {
+      return const SecureOrderResult(
+        success: false,
+        errorMessage: 'No hay una tienda activa seleccionada.',
+      );
+    }
+    if (items.isEmpty) {
+      return const SecureOrderResult(
+        success: false,
+        errorMessage: 'El pedido debe contener al menos un producto.',
+      );
+    }
+
+    try {
+      final normalizedItems = items
+          .map((item) => {
+                'product_id': (item['product_id'] ?? item['id']).toString(),
+                'quantity': (item['quantity'] ?? item['cantidad'] as num?)?.toInt() ?? 1,
+              })
+          .where((item) =>
+              (item['product_id'] as String).isNotEmpty &&
+              (item['quantity'] as int) > 0)
+          .toList();
+
+      if (normalizedItems.isEmpty) {
+        return const SecureOrderResult(
+          success: false,
+          errorMessage: 'No hay productos válidos para procesar.',
+        );
+      }
+
+      final response = await SupaFlow.client.rpc(
+        'crear_pedido_seguro',
+        params: {
+          'p_tienda_id': storeId,
+          'p_items': normalizedItems,
+          'p_shipping_address': shippingAddress,
+          'p_datos_pago': datosPago,
+          'p_nombre_cliente': nombreCliente,
+          'p_email_cliente': emailCliente,
+          'p_telefono_cliente': telefonoCliente,
+          'p_es_apartado': esApartado,
+          'p_codigo_cupon':
+              (codigoCupon != null && codigoCupon.trim().isNotEmpty)
+                  ? codigoCupon.trim()
+                  : null,
+        },
+      );
+
+      final data = response is Map
+          ? Map<String, dynamic>.from(response)
+          : <String, dynamic>{};
+
+      final pedidoId = data['pedido_id']?.toString();
+      if (pedidoId == null || pedidoId.isEmpty) {
+        return const SecureOrderResult(
+          success: false,
+          errorMessage: 'El servidor no devolvió un ID de pedido válido.',
+        );
+      }
+
+      return SecureOrderResult(
+        success: true,
+        pedidoId: pedidoId,
+        subtotal: (data['subtotal'] as num?)?.toDouble() ?? 0.0,
+        descuento: (data['descuento'] as num?)?.toDouble() ?? 0.0,
+        total: (data['total'] as num?)?.toDouble() ?? 0.0,
+        status: data['status']?.toString() ?? (esApartado ? 'apartado' : 'pendiente'),
+      );
+    } on PostgrestException catch (e) {
+      debugPrint('Error Postgrest en crear_pedido_seguro: ${e.message}');
+      return SecureOrderResult(
+        success: false,
+        errorMessage: e.message.isNotEmpty
+            ? e.message
+            : 'No se pudo registrar el pedido. Verifica el stock disponible.',
+      );
+    } catch (e) {
+      debugPrint('Error en createOrderSecure: $e');
+      return SecureOrderResult(
+        success: false,
+        errorMessage: 'No se pudo procesar el pedido: $e',
+      );
+    }
+  }
+
   /// Agrega un producto al carrito.
   Future<void> addItem(String productId, double price,
       {int quantity = 1}) async {
-    final appState = FFAppState();
     _updateLocalCart(productId, quantity);
 
-    if (loggedIn) {
+    if (loggedIn && _activeStoreId.isNotEmpty) {
       try {
-        String pedidoId = await _getOrCreateActiveCartId();
+        final pedidoId = await _getOrCreateActiveCartId();
         final response = await SupaFlow.client
             .from('pedido_items')
             .select()
@@ -35,6 +161,7 @@ class CartService {
                   'id', response['id']);
         } else {
           await SupaFlow.client.from('pedido_items').insert({
+            'tienda_id': _activeStoreId,
             'pedido_id': pedidoId,
             'product_id': productId,
             'quantity': quantity,
@@ -57,7 +184,6 @@ class CartService {
       } else {
         await SupaFlow.client.from('pedido_items').delete().eq('id', itemId);
       }
-      debugPrint('Apartado item updated successfully: $itemId, $newQuantity');
     } catch (e) {
       debugPrint('Error updating apartado item: $e');
     }
@@ -78,7 +204,7 @@ class CartService {
             .maybeSingle();
 
         if (response != null) {
-          int currentQty = response['quantity'] ?? 0;
+          final int currentQty = (response['quantity'] as num?)?.toInt() ?? 0;
           if (currentQty > 1) {
             await SupaFlow.client
                 .from('pedido_items')
@@ -96,16 +222,20 @@ class CartService {
     }
   }
 
-  /// Elimina un producto completamente.
+  /// Elimina un producto completamente del carrito.
   Future<void> removeItem(String productId, double price) async {
     final appState = FFAppState();
-    List<CarritoStruct> currentItems = List.from(appState.itemsCarrito);
-    int index = currentItems.indexWhere((item) => item.idProducto == productId);
+    final List<CarritoStruct> currentItems = List.from(appState.itemsCarrito);
+    final int index =
+        currentItems.indexWhere((item) => item.idProducto == productId);
 
     if (index != -1) {
       currentItems.removeAt(index);
       appState.itemsCarrito = currentItems;
     }
+
+    appState.itemsCarritoActual =
+        appState.itemsCarritoActual.where((id) => id != productId).toList();
 
     if (loggedIn && appState.carritoActual.isNotEmpty) {
       try {
@@ -135,22 +265,47 @@ class CartService {
     }
   }
 
-  /// Sincroniza el saldo pendiente de un pedido en la base de datos.
+  /// Obtiene el monto ya pagado (aprobado/confirmado) desde BD para pedidos de apartados seleccionados.
+  Future<double> fetchVerifiedPaidTotalForPedidos(List<String> pedidoIds) async {
+    if (pedidoIds.isEmpty) return 0.0;
+    try {
+      final rows = await SupaFlow.client
+          .from('pedidos')
+          .select('id, total_price, saldo_pendiente, paid_amount_usd')
+          .inFilter('id', pedidoIds);
+      double totalPaid = 0.0;
+      for (final row in (rows as List)) {
+        final paidUsd = (row['paid_amount_usd'] as num?)?.toDouble();
+        if (paidUsd != null && paidUsd > 0) {
+          totalPaid += paidUsd;
+        } else {
+          final total = (row['total_price'] as num?)?.toDouble() ?? 0.0;
+          final pending = (row['saldo_pendiente'] as num?)?.toDouble() ?? total;
+          final diff = total - pending;
+          if (diff > 0) totalPaid += diff;
+        }
+      }
+      return totalPaid;
+    } catch (e) {
+      debugPrint('Error fetching verified paid total: $e');
+      return 0.0;
+    }
+  }
+
+  /// Sincroniza el saldo pendiente de un pedido (solo para uso de staff/admin).
   Future<void> syncPendingBalance(String pedidoId) async {
     try {
-      // 1. Calcular el total bruto del pedido sumando sus items
       final items = await SupaFlow.client
           .from('pedido_items')
           .select('price_at_purchase, quantity')
           .eq('pedido_id', pedidoId);
 
       double totalPedido = 0.0;
-      for (var item in (items as List)) {
+      for (final item in (items as List)) {
         totalPedido += (item['price_at_purchase'] as num).toDouble() *
             (item['quantity'] as int);
       }
 
-      // 2. Sumar todos los pagos APROBADOS / CONFIRMADOS para este pedido
       final pagos = await SupaFlow.client
           .from('pagos')
           .select('monto')
@@ -158,88 +313,69 @@ class CartService {
           .inFilter('estado', ['aprobado', 'confirmado']);
 
       double totalPagado = 0.0;
-      for (var pago in (pagos as List)) {
+      for (final pago in (pagos as List)) {
         totalPagado += (pago['monto'] as num).toDouble();
       }
 
-      double balance = totalPedido - totalPagado;
+      final double balance = (totalPedido - totalPagado).clamp(0.0, double.infinity);
 
-      // 3. Actualizar la tabla de pedidos
-      await SupaFlow.client
-          .from('pedidos')
-          .update({'saldo_pendiente': balance}).eq('id', pedidoId);
-
-      // 4. Si el balance es <= 0, marcar el pedido como pagado
-      if (balance <= 0) {
-        await SupaFlow.client
-            .from('pedidos')
-            .update({'status': 'pagado'}).eq('id', pedidoId);
-      }
+      await SupaFlow.client.from('pedidos').update({
+        'saldo_pendiente': balance,
+        'paid_amount_usd': totalPagado,
+        if (balance <= 0) 'status': 'pagado',
+      }).eq('id', pedidoId);
     } catch (e) {
       debugPrint('Error syncing pending balance: $e');
     }
   }
 
-  /// Obtiene los niveles de stock actuales para una lista de productos.
+  /// Obtiene los niveles de stock actuales para una lista de productos en la tienda activa.
   Future<List<Map<String, dynamic>>> checkStockLevels(
       List<dynamic> items) async {
+    final storeId = _activeStoreId;
     final productIds =
-        items.map((item) => item['id'].toString()).toSet().toList();
+        items.map((item) => item['id'].toString()).where((id) => id.isNotEmpty).toSet().toList();
+    if (productIds.isEmpty || storeId.isEmpty) return [];
 
     final stockData = await SupaFlow.client
         .from('productos')
         .select('id, nombre, stock')
-        .filter('id', 'in', productIds);
+        .eq('tienda_id', storeId)
+        .inFilter('id', productIds);
 
     return (stockData as List).map((item) {
       final int stock = (item['stock'] as num?)?.toInt() ?? 0;
-
-      debugPrint(
-          'DEBUG StockCheck (NUEVA LOGICA): ID: ${item['id']}, Nombre: ${item['nombre']}, Stock Físico Disponible: $stock');
-
       return {
         'id': item['id'],
         'nombre': item['nombre'],
-        'stock': stock, // Ahora solo usamos stock físico
+        'stock': stock,
       };
     }).toList();
   }
 
   /// Valida el stock de los ítems en el carrito y ajusta las cantidades si es necesario.
-  /// Retorna un mensaje con los ajustes realizados, o una cadena vacía si no hubo ajustes.
   Future<List<String>> validateAndAdjustStock(List<dynamic> items) async {
-    debugPrint(
-        'DEBUG: Iniciando validateAndAdjustStock con ${items.length} items.');
+    final storeId = _activeStoreId;
     final productIds =
-        items.map((item) => item['id'].toString()).toSet().toList();
+        items.map((item) => item['id'].toString()).where((id) => id.isNotEmpty).toSet().toList();
+    if (productIds.isEmpty || storeId.isEmpty) return [];
 
     final stockData = await SupaFlow.client
         .from('productos')
         .select('id, nombre, stock, stock_reservado')
-        .filter('id', 'in', productIds);
-
-    debugPrint('DEBUG: Stock data recibida: $stockData');
+        .eq('tienda_id', storeId)
+        .inFilter('id', productIds);
 
     final stockMap = {for (var item in (stockData as List)) item['id']: item};
-    List<String> mensajesAjuste = [];
+    final List<String> mensajesAjuste = [];
 
-    for (var item in items) {
+    for (final item in items) {
       final productStock = stockMap[item['id']];
-      if (productStock == null) {
-        debugPrint('DEBUG: Producto no encontrado en stockMap: ${item['id']}');
-        continue;
-      }
+      if (productStock == null) continue;
 
       final int stockDisponible = (productStock['stock'] as num?)?.toInt() ?? 0;
-      final int cantidadCarrito = item['cantidad'] as int;
+      final int cantidadCarrito = (item['cantidad'] as num?)?.toInt() ?? 1;
 
-      debugPrint(
-          'DEBUG: Validando: ${productStock['nombre']} (ID: ${item['id']})');
-      debugPrint(
-          'DEBUG: Cantidad carrito: $cantidadCarrito, Stock Físico Total: $stockDisponible');
-
-      // Lógica actualizada:
-      // Usamos solo el stock físico. Si la cantidad en carrito supera el stock, ajustamos al máximo físico.
       final int cantidadAjustada = stockDisponible <= 0
           ? 0
           : (cantidadCarrito > stockDisponible
@@ -247,19 +383,16 @@ class CartService {
               : cantidadCarrito);
 
       if (cantidadCarrito != cantidadAjustada) {
-        debugPrint(
-            'DEBUG: Ajustando cantidad para ${productStock['nombre']} de $cantidadCarrito a $cantidadAjustada');
         item['cantidad'] = cantidadAjustada;
         mensajesAjuste
             .add('${productStock['nombre']} (ajustado a $cantidadAjustada)');
-      } else {
-        debugPrint('DEBUG: Cantidad válida para ${productStock['nombre']}');
       }
     }
 
     return mensajesAjuste;
   }
 
+  /// Crea un apartado de forma 100% transaccional y segura mediante `crear_pedido_seguro`.
   Future<Map<String, dynamic>> apartarProductos({
     List<String>? productIdsSeleccionados,
     List<Map<String, dynamic>>? itemsToProcess,
@@ -268,12 +401,19 @@ class CartService {
     bool esPagoInmediato = true,
   }) async {
     final appState = FFAppState();
+    final storeId = _activeStoreId;
 
     final currentUser = SupaFlow.client.auth.currentUser;
     if (currentUser == null) {
       return {
         'success': false,
-        'message': 'Debes estar registrado para apartar productos'
+        'message': 'Debes iniciar sesión para apartar productos.',
+      };
+    }
+    if (storeId.isEmpty) {
+      return {
+        'success': false,
+        'message': 'No hay una tienda activa seleccionada.',
       };
     }
 
@@ -294,284 +434,190 @@ class CartService {
           : appState.itemsCarrito;
     }
 
-    if (itemsToProcessList.isEmpty)
+    if (itemsToProcessList.isEmpty) {
       return {'success': false, 'message': 'Carrito vacío'};
-
-    try {
-      double totalPedido = 0.0;
-      for (var item in itemsToProcessList) {
-        final prod = await SupaFlow.client
-            .from('productos')
-            .select('precio')
-            .eq('id', item.idProducto)
-            .single();
-        totalPedido += (prod['precio'] as num).toDouble() * item.cantidad;
-      }
-
-      double fee = itemsToProcessList.length * 2.0;
-
-      final newPedido = await SupaFlow.client
-          .from('pedidos')
-          .insert({
-            'user_id': currentUser.id,
-            'status': 'apartado',
-            'total_price': totalPedido,
-            'saldo_pendiente': totalPedido - (datosPago?.montoUsd ?? 0.0),
-            'paid_amount_usd': datosPago?.montoUsd ?? 0.0,
-            'fecha_expiracion': DateTime.now()
-                .add(Duration(days: esPagoInmediato ? 30 : 1))
-                .toIso8601String(),
-          })
-          .select()
-          .single();
-
-      String pedidoId = newPedido['id'];
-
-      // Register the reservation payment
-      if (datosPago != null || comprobanteUrl != null) {
-        debugPrint('DEBUG: Insertando pago...');
-
-        final currentUserObj = SupaFlow.client.auth.currentUser;
-        String emisorNombre = datosPago?.nombre ?? 'Anónimo';
-        if (emisorNombre == 'Anónimo' || emisorNombre.isEmpty) {
-          if (currentUserObj != null) {
-            emisorNombre =
-                currentUserObj.userMetadata?['full_name'] as String? ?? '';
-            if (emisorNombre.isEmpty) {
-              try {
-                final userRow = await SupaFlow.client
-                    .from('usuarios')
-                    .select()
-                    .eq('id', currentUserObj.id)
-                    .maybeSingle();
-                if (userRow != null) {
-                  emisorNombre = (userRow['nombre_completo'] ?? userRow['nombre'] ?? '') as String;
-                }
-              } catch (_) {}
-            }
-          }
-        }
-        if (emisorNombre.isEmpty) emisorNombre = 'Anónimo';
-
-        String emisorEmail = datosPago?.email ?? 'N/A';
-        if (emisorEmail == 'N/A' || emisorEmail.isEmpty) {
-          if (currentUserObj != null) {
-            emisorEmail = currentUserObj.email ?? 'N/A';
-          }
-        }
-        if (emisorEmail.isEmpty) emisorEmail = 'N/A';
-
-        // Estructura de inserción base
-        Map<String, dynamic> datosInsercion = {
-          'pedido_id': pedidoId,
-          'monto': datosPago?.montoUsd ??
-              0.0, // La restricción NOT NULL de 'monto' se satisface con el USD
-          'amount_usd_calculated': datosPago?.montoUsd ?? 0.0,
-          'referencia': datosPago?.referencia ?? 'S/R',
-          'nombre_emisor': emisorNombre,
-          'email_emisor': emisorEmail,
-          'telefono_emisor': datosPago?.numeroTelefono ?? 'N/A',
-          'banco_emisor': datosPago?.bancoEnviado ?? 'Desconocido',
-          'comprobante_url': comprobanteUrl,
-          'estado': 'pendiente',
-        };
-
-        // Si es pago en VES, añadimos la info histórica
-        if (datosPago != null && datosPago.montoVes > 0) {
-          datosInsercion['amount_ves'] = datosPago.montoVes;
-          datosInsercion['exchange_rate_applied'] = datosPago.tasaAplicada;
-          datosInsercion['moneda'] = 'VES';
-        } else {
-          datosInsercion['moneda'] = 'USD';
-        }
-
-        await SupaFlow.client.from('pagos').insert(datosInsercion);
-        debugPrint('DEBUG: Pago insertado exitosamente');
-      }
-
-      for (var item in itemsToProcessList) {
-        final prod = await SupaFlow.client
-            .from('productos')
-            .select('precio, stock, stock_reservado')
-            .eq('id', item.idProducto)
-            .single();
-
-        await SupaFlow.client.from('pedido_items').insert({
-          'pedido_id': pedidoId,
-          'product_id': item.idProducto,
-          'quantity': item.cantidad,
-          'price_at_purchase': (prod['precio'] as num).toDouble(),
-        });
-
-        // Actualizar stock: Sumar a reservado y restar de disponible
-        int currentStock = (prod['stock'] as num).toInt();
-        int currentReserved = (prod['stock_reservado'] as num).toInt();
-
-        await SupaFlow.client.from('productos').update({
-          'stock': currentStock - item.cantidad,
-          'stock_reservado': currentReserved + item.cantidad,
-        }).eq('id', item.idProducto);
-      }
-
-      // SIEMPRE limpiar el carrito
-      await _removeFromCart(
-          itemsToProcessList.map((e) => e.idProducto).toList());
-
-      return {
-        'success': true,
-        'message': 'Apartado creado con éxito',
-        'pedidoId': pedidoId
-      };
-    } catch (e, stackTrace) {
-      debugPrint('Error detallado en apartarProductos: $e');
-      debugPrint('StackTrace: $stackTrace');
-      return {'success': false, 'message': 'Error al procesar apartado: $e'};
     }
+
+    String emisorNombre = datosPago?.nombre ?? '';
+    if (emisorNombre.isEmpty || emisorNombre == 'Anónimo') {
+      emisorNombre =
+          currentUser.userMetadata?['full_name']?.toString() ??
+              currentUserDisplayName;
+    }
+    if (emisorNombre.isEmpty) emisorNombre = 'Cliente';
+
+    final String emisorEmail = (datosPago?.email.isNotEmpty == true &&
+            datosPago?.email != 'N/A')
+        ? datosPago!.email
+        : (currentUser.email ?? '');
+
+    final isVes = datosPago != null && datosPago.montoVes > 0;
+    final pagoPayload = <String, dynamic>{
+      if (datosPago != null || comprobanteUrl != null) ...{
+        'monto': datosPago?.montoUsd ?? 0.0,
+        'moneda': isVes ? 'VES' : 'USD',
+        'tipo': datosPago?.tipo ?? 'Apartado',
+        'referencia': datosPago?.referencia ?? '',
+        'comprobante_url': comprobanteUrl ?? '',
+        'nombre_emisor': emisorNombre,
+        'email_emisor': emisorEmail,
+        'telefono_emisor': datosPago?.numeroTelefono ?? '',
+        'banco_emisor': datosPago?.bancoEnviado ?? '',
+        'amount_ves': datosPago?.montoVes ?? 0.0,
+        'exchange_rate_applied': datosPago?.tasaAplicada ?? 0.0,
+        'amount_usd_calculated': datosPago?.montoUsd ?? 0.0,
+        'es_pago_inmediato': esPagoInmediato,
+      }
+    };
+
+    final rpcResult = await createOrderSecure(
+      storeId: storeId,
+      items: itemsToProcessList
+          .map((e) => {'product_id': e.idProducto, 'quantity': e.cantidad})
+          .toList(),
+      shippingAddress: const {'tipo_entrega': 'apartado'},
+      datosPago: pagoPayload,
+      nombreCliente: emisorNombre,
+      emailCliente: emisorEmail,
+      telefonoCliente: datosPago?.numeroTelefono,
+      esApartado: true,
+    );
+
+    if (!rpcResult.success) {
+      return {
+        'success': false,
+        'message': rpcResult.errorMessage ?? 'Error al procesar apartado',
+      };
+    }
+
+    await _removeFromCart(
+        itemsToProcessList.map((e) => e.idProducto).toList());
+
+    return {
+      'success': true,
+      'message': 'Apartado creado con éxito',
+      'pedidoId': rpcResult.pedidoId,
+    };
   }
 
+  /// Registra un abono/liquidación pendiente en `pagos` para un apartado existente.
+  /// El stock ya fue reservado al crear el apartado y la confirmación final corresponde al vendedor.
   Future<Map<String, dynamic>> completeApartadoPayment({
     required String pedidoIdOriginal,
     required List<String> productIdsSeleccionados,
     required PagoStruct pago,
     String? comprobanteUrl,
   }) async {
-    if (!loggedIn)
+    if (!loggedIn) {
       return {'success': false, 'message': 'Debes estar autenticado'};
+    }
 
     try {
-      // 1. Obtener pedido para saber el total y saldo actual
       final pedido = await SupaFlow.client
           .from('pedidos')
-          .select('total_price, paid_amount_usd')
+          .select('id, tienda_id')
           .eq('id', pedidoIdOriginal)
           .single();
-      double total = (pedido['total_price'] as num).toDouble();
-      double currentPaid = (pedido['paid_amount_usd'] as num).toDouble();
 
-      double nuevoMontoUsd = pago.montoUsd;
-      double nuevoTotalPagado = currentPaid + nuevoMontoUsd;
-      double nuevoSaldoPendiente = total - nuevoTotalPagado;
+      final tiendaId = pedido['tienda_id']?.toString() ?? _activeStoreId;
+      if (tiendaId.isEmpty) {
+        return {'success': false, 'message': 'No se pudo identificar la tienda del apartado.'};
+      }
 
       final currentUserObj = SupaFlow.client.auth.currentUser;
       String emisorNombre = pago.nombre;
       if (emisorNombre.isEmpty || emisorNombre == 'Anónimo') {
-        if (currentUserObj != null) {
-          emisorNombre =
-              currentUserObj.userMetadata?['full_name'] as String? ?? '';
-          if (emisorNombre.isEmpty) {
-            try {
-              final userRow = await SupaFlow.client
-                  .from('usuarios')
-                  .select()
-                  .eq('id', currentUserObj.id)
-                  .maybeSingle();
-              if (userRow != null) {
-                emisorNombre = (userRow['nombre_completo'] ?? userRow['nombre'] ?? '') as String;
-              }
-            } catch (_) {}
-          }
-        }
+        emisorNombre =
+            currentUserObj?.userMetadata?['full_name']?.toString() ??
+                currentUserDisplayName;
       }
-      if (emisorNombre.isEmpty) emisorNombre = 'Anónimo';
+      if (emisorNombre.isEmpty) emisorNombre = 'Cliente';
 
-      String emisorEmail = pago.email;
-      if (emisorEmail.isEmpty || emisorEmail == 'N/A') {
-        if (currentUserObj != null) {
-          emisorEmail = currentUserObj.email ?? 'N/A';
-        }
-      }
-      if (emisorEmail.isEmpty) emisorEmail = 'N/A';
+      final String emisorEmail =
+          (pago.email.isNotEmpty && pago.email != 'N/A')
+              ? pago.email
+              : (currentUserObj?.email ?? '');
 
-      // 2. Insertar el pago vinculado al pedido ORIGINAL
-      await SupaFlow.client.from('pagos').insert({
-        'pedido_id': pedidoIdOriginal,
-        'amount_ves': pago.montoVes,
-        'exchange_rate_applied': pago.tasaAplicada,
-        'amount_usd_calculated': nuevoMontoUsd,
-        'comprobante_url': comprobanteUrl,
-        'referencia': pago.referencia,
-        'banco_emisor': pago.bancoEnviado,
-        'nombre_emisor': emisorNombre,
-        'email_emisor': emisorEmail,
-        'estado': 'pendiente',
-      });
+      final isVes = pago.montoVes > 0;
+      final pagoRow = await SupaFlow.client
+          .from('pagos')
+          .insert({
+            'tienda_id': tiendaId,
+            'pedido_id': pedidoIdOriginal,
+            'monto': pago.montoUsd,
+            'moneda': isVes ? 'VES' : 'USD',
+            'tipo': pago.tipo.isNotEmpty ? pago.tipo : 'Abono Apartado',
+            'amount_ves': pago.montoVes,
+            'exchange_rate_applied': pago.tasaAplicada,
+            'amount_usd_calculated': pago.montoUsd,
+            'comprobante_url': comprobanteUrl,
+            'referencia': pago.referencia,
+            'banco_emisor': pago.bancoEnviado,
+            'nombre_emisor': emisorNombre,
+            'email_emisor': emisorEmail,
+            'telefono_emisor': pago.numeroTelefono,
+            'estado': 'pendiente',
+          })
+          .select('id')
+          .single();
 
-      // 3. Actualizar pedido con nuevo saldo
-      await SupaFlow.client.from('pedidos').update({
-        'paid_amount_usd': nuevoTotalPagado,
-        'saldo_pendiente': nuevoSaldoPendiente,
-      }).eq('id', pedidoIdOriginal);
+      try {
+        await SupaFlow.client.from('pago_pedidos').insert({
+          'pago_id': pagoRow['id'],
+          'pedido_id': pedidoIdOriginal,
+        });
+      } catch (_) {}
 
-      // 4. Actualizar Stock: de "Reservado" a "Vendido"
-      for (var prodId in productIdsSeleccionados) {
-        final item = await SupaFlow.client
-            .from('pedido_items')
-            .select('quantity')
-            .eq('pedido_id', pedidoIdOriginal)
-            .eq('product_id', prodId)
-            .single();
-
-        final qty = item['quantity'] as int;
-        final prod = await SupaFlow.client
-            .from('productos')
-            .select('stock, stock_reservado')
-            .eq('id', prodId)
-            .single();
-
-        int currentStock = prod['stock'] ?? 0;
-        int currentReserved = prod['stock_reservado'] ?? 0;
-
-        await SupaFlow.client.from('productos').update({
-          'stock': currentStock - qty,
-          'stock_reservado': currentReserved > 0 ? currentReserved - qty : 0,
-        }).eq('id', prodId);
-      }
-
-      return {'success': true, 'message': 'Pago procesado y saldo actualizado'};
+      return {
+        'success': true,
+        'message': 'Abono enviado correctamente. Quedará aplicado al ser verificado por la tienda.',
+      };
     } catch (e) {
       debugPrint('Error completeApartadoPayment: $e');
-      return {'success': false, 'message': 'Error al procesar el pago'};
+      return {'success': false, 'message': 'Error al registrar el abono: $e'};
     }
   }
 
   Future<List<Map<String, dynamic>>> fetchApartados() async {
     if (!loggedIn) return [];
+    final storeId = _activeStoreId;
+    if (storeId.isEmpty) return [];
+
     try {
       final user = SupaFlow.client.auth.currentUser!;
       final pedidos = await SupaFlow.client
           .from('pedidos')
           .select(
-              'id, saldo_pendiente, pedido_items(id, product_id, quantity, price_at_purchase, productos(nombre, stock))')
-          .eq('user_id', user.id)
+              'id, total_price, saldo_pendiente, pedido_items(id, product_id, quantity, price_at_purchase, productos(nombre, stock))')
+          .eq('cliente_id', user.id)
+          .eq('tienda_id', storeId)
           .eq('status', 'apartado');
 
-      // Transform the response to match the structure expected by the UI
       return (pedidos as List<dynamic>).map((pedido) {
-        // Calcular el total del pedido para obtener el monto pagado
-        final items = pedido['pedido_items'] as List<dynamic>;
+        final items = (pedido['pedido_items'] as List<dynamic>? ?? []);
         double totalPedido = 0.0;
-        for (var item in items) {
-          totalPedido += (item['price_at_purchase'] as num).toDouble() *
-              (item['quantity'] as int);
+        for (final item in items) {
+          totalPedido += ((item['price_at_purchase'] as num?)?.toDouble() ?? 0.0) *
+              ((item['quantity'] as num?)?.toInt() ?? 1);
         }
-        double saldoPendiente = (pedido['saldo_pendiente'] as num).toDouble();
-        double totalPagado = totalPedido - saldoPendiente;
+        final double saldoPendiente =
+            (pedido['saldo_pendiente'] as num?)?.toDouble() ?? totalPedido;
+        final double totalPagado = (totalPedido - saldoPendiente).clamp(0.0, double.infinity);
 
         return {
           'pedido_id': pedido['id'],
           'saldo_pendiente': saldoPendiente,
-          'monto_pagado': totalPagado, // Nuevo campo
-          'items': (pedido['pedido_items'] as List<dynamic>).map((item) {
+          'monto_pagado': totalPagado,
+          'items': items.map((item) {
             final producto = item['productos'] ?? {};
             return {
               'id': item['id'],
               'product_id': item['product_id'],
-              'nombre': producto['nombre'] ?? 'Producto desconocido',
+              'nombre': producto['nombre'] ?? 'Producto',
               'cantidad': item['quantity'],
-              'cantidad_original': item[
-                  'quantity'], // Guardamos la cantidad original para el límite mínimo
+              'cantidad_original': item['quantity'],
               'precio': item['price_at_purchase'],
-              'stock': producto['stock'] ?? 0, // Stock actual
+              'stock': producto['stock'] ?? 0,
             };
           }).toList(),
         };
@@ -582,68 +628,14 @@ class CartService {
     }
   }
 
-  /// Finaliza la compra de un pedido, actualiza el stock y limpia el carrito.
-  Future<Map<String, dynamic>> finalizarPedido({
-    required String pedidoId,
-    required double totalFinal,
-    required String finalShippingAddress,
-    required Map<String, dynamic> paymentDetails,
-    required String orderStatus,
-  }) async {
-    try {
-      // 1. Actualizar el Pedido en Supabase
-      await SupaFlow.client.from('pedidos').update({
-        'status': orderStatus,
-        'total_price': totalFinal,
-        'shipping_address': finalShippingAddress,
-        'datos_pago': paymentDetails,
-        'created_at': DateTime.now().toIso8601String(),
-      }).eq('id', pedidoId);
-
-      // 2. Actualizar Stock de los productos
-      final items = await SupaFlow.client
-          .from('pedido_items')
-          .select('product_id, quantity')
-          .eq('pedido_id', pedidoId);
-
-      for (var item in (items as List)) {
-        final prodId = item['product_id'];
-        final qty = item['quantity'] as int;
-
-        final prod = await SupaFlow.client
-            .from('productos')
-            .select('stock, stock_reservado')
-            .eq('id', prodId)
-            .single();
-
-        int currentStock = prod['stock'] ?? 0;
-        int currentReserved = prod['stock_reservado'] ?? 0;
-
-        await SupaFlow.client.from('productos').update({
-          'stock': currentStock - qty,
-          'stock_reservado': currentReserved > 0 ? currentReserved - qty : 0,
-        }).eq('id', prodId);
-      }
-
-      // 3. Limpiar Carrito
-      await clearCart();
-      debugPrint(
-          'DEBUG: Cart items after payment: ${FFAppState().itemsCarrito.map((e) => e.idProducto).toList()}');
-
-      return {'success': true, 'message': 'Pedido finalizado con éxito'};
-    } catch (e) {
-      debugPrint('Error finalizarPedido: $e');
-      return {'success': false, 'message': 'Error al finalizar el pedido: $e'};
-    }
-  }
-
+  /// Sube el comprobante optimizado al bucket `comprobantes` (compatible con Web y Móvil sin dart:io).
   Future<String?> uploadPaymentProof(
       dynamic fileOrBytes, String pedidoId) async {
     try {
       Uint8List? rawBytes;
       if (fileOrBytes is Uint8List) {
         rawBytes = fileOrBytes;
-      } else if (fileOrBytes is File) {
+      } else if (fileOrBytes is XFile) {
         rawBytes = await fileOrBytes.readAsBytes();
       }
       if (rawBytes == null) return null;
@@ -679,17 +671,11 @@ class CartService {
 
   Future<void> deletePaymentProof(String url) async {
     try {
-      final uri = Uri.parse(url);
-      final path = uri.pathSegments
-          .last; // Asumiendo que la estructura es .../comprobantes/pagos/filename
-      // Necesitamos extraer el path correcto. Si getPublicUrl devuelve la ruta completa,
-      // extraer el path del archivo desde la URL.
-      // Suponiendo que el bucket es 'comprobantes' y la estructura es pagos/nombre_archivo.jpg
-      final fileName = url.split('/').last;
+      final fileName = url.split('/').last.split('?').first;
+      if (fileName.isEmpty) return;
       await SupaFlow.client.storage
           .from('comprobantes')
           .remove(['pagos/$fileName']);
-      debugPrint('Comprobante eliminado: $fileName');
     } catch (e) {
       debugPrint('Error al eliminar comprobante: $e');
     }
@@ -720,7 +706,6 @@ class CartService {
   Future<void> removePurchasedItems(List<String> productIds) async {
     final appState = FFAppState();
 
-    // 1. Eliminar localmente solo los productos comprados
     appState.itemsCarrito = appState.itemsCarrito
         .where((item) => !productIds.contains(item.idProducto))
         .toList();
@@ -729,7 +714,6 @@ class CartService {
         .where((id) => !productIds.contains(id))
         .toList();
 
-    // 2. Eliminar de Supabase (carrito activo)
     if (loggedIn && appState.carritoActual.isNotEmpty) {
       try {
         if (productIds.isNotEmpty) {
@@ -740,14 +724,12 @@ class CartService {
               .inFilter('product_id', productIds);
         }
 
-        // Verificar si quedan items en el carrito en la BD
         final remainingItems = await SupaFlow.client
             .from('pedido_items')
             .select('id')
             .eq('pedido_id', appState.carritoActual);
 
         if ((remainingItems as List).isEmpty) {
-          // Si no quedan items, eliminamos el pedido con status 'carrito' para no dejar basura
           await SupaFlow.client
               .from('pedidos')
               .delete()
@@ -766,24 +748,25 @@ class CartService {
   Future<void> fetchRemoteCart() async {
     final appState = FFAppState();
     final user = SupaFlow.client.auth.currentUser;
-    if (user == null) return;
+    final storeId = _activeStoreId;
+    if (user == null || storeId.isEmpty) return;
 
     try {
-      // BUSCAMOS si ya existe un carrito activo en la DB en lugar de forzar la creación
       final response = await SupaFlow.client
           .from('pedidos')
           .select('id')
-          .eq('user_id', user.id)
+          .eq('cliente_id', user.id)
+          .eq('tienda_id', storeId)
           .eq('status', 'carrito')
           .maybeSingle();
 
       if (response == null) {
-        appState.carritoActual = "";
+        appState.carritoActual = '';
         appState.itemsCarrito = [];
         return;
       }
 
-      String pedidoId = response['id'];
+      final String pedidoId = response['id'];
       appState.carritoActual = pedidoId;
 
       final items = await SupaFlow.client
@@ -796,10 +779,10 @@ class CartService {
         return;
       }
 
-      List<CarritoStruct> remoteItems = (items).map((row) {
+      final List<CarritoStruct> remoteItems = items.map((row) {
         return CarritoStruct(
           idProducto: row['product_id'] as String,
-          cantidad: row['quantity'] as int,
+          cantidad: (row['quantity'] as num?)?.toInt() ?? 1,
         );
       }).toList();
 
@@ -811,6 +794,9 @@ class CartService {
 
   Future<void> syncGuestCartToRemote() async {
     final appState = FFAppState();
+    final storeId = _activeStoreId;
+    if (storeId.isEmpty) return;
+
     final localItems = List<CarritoStruct>.from(appState.itemsCarrito);
     if (localItems.isEmpty) {
       await fetchRemoteCart();
@@ -821,11 +807,11 @@ class CartService {
       final user = SupaFlow.client.auth.currentUser;
       if (user == null) return;
 
-      // Verificamos si ya existe un carrito activo para no crear uno duplicado
       final existingCart = await SupaFlow.client
           .from('pedidos')
           .select('id')
-          .eq('user_id', user.id)
+          .eq('cliente_id', user.id)
+          .eq('tienda_id', storeId)
           .eq('status', 'carrito')
           .maybeSingle();
 
@@ -836,7 +822,8 @@ class CartService {
         final newPedido = await SupaFlow.client
             .from('pedidos')
             .insert({
-              'user_id': user.id,
+              'cliente_id': user.id,
+              'tienda_id': storeId,
               'status': 'carrito',
               'created_at': DateTime.now().toIso8601String(),
             })
@@ -847,8 +834,9 @@ class CartService {
 
       appState.carritoActual = pedidoId;
 
-      List<Map<String, dynamic>> itemsToInsert = localItems
+      final itemsToInsert = localItems
           .map((item) => {
+                'tienda_id': storeId,
                 'pedido_id': pedidoId,
                 'product_id': item.idProducto,
                 'quantity': item.cantidad,
@@ -857,7 +845,6 @@ class CartService {
 
       await SupaFlow.client.from('pedido_items').insert(itemsToInsert);
       await fetchRemoteCart();
-      debugPrint('Guest cart synced successfully');
     } catch (e) {
       debugPrint('Error syncing guest cart: $e');
     }
@@ -866,12 +853,13 @@ class CartService {
   Future<void> _removeFromCart(List<String> productIds) async {
     final appState = FFAppState();
 
-    // 1. Eliminar localmente
     appState.itemsCarrito = appState.itemsCarrito
         .where((i) => !productIds.contains(i.idProducto))
         .toList();
+    appState.itemsCarritoActual = appState.itemsCarritoActual
+        .where((id) => !productIds.contains(id))
+        .toList();
 
-    // 2. Eliminar en Supabase (carrito activo)
     if (appState.carritoActual.isNotEmpty) {
       try {
         await SupaFlow.client
@@ -887,8 +875,9 @@ class CartService {
 
   void _updateLocalCart(String productId, int quantityChange) {
     final appState = FFAppState();
-    List<CarritoStruct> currentItems = List.from(appState.itemsCarrito);
-    int index = currentItems.indexWhere((item) => item.idProducto == productId);
+    final List<CarritoStruct> currentItems = List.from(appState.itemsCarrito);
+    final int index =
+        currentItems.indexWhere((item) => item.idProducto == productId);
     if (index != -1) {
       currentItems[index].cantidad += quantityChange;
       if (currentItems[index].cantidad <= 0) currentItems.removeAt(index);
@@ -901,37 +890,37 @@ class CartService {
 
   Future<String> _getOrCreateActiveCartId() async {
     final appState = FFAppState();
+    final storeId = _activeStoreId;
+    if (storeId.isEmpty) {
+      throw Exception('No hay una tienda activa seleccionada.');
+    }
     if (appState.carritoActual.isNotEmpty) return appState.carritoActual;
     final user = SupaFlow.client.auth.currentUser!;
 
-    try {
-      // 1. Primero verificamos si ya existe un carrito activo en la DB
-      final existingCart = await SupaFlow.client
-          .from('pedidos')
-          .select('id')
-          .eq('user_id', user.id)
-          .eq('status', 'carrito')
-          .maybeSingle();
+    final existingCart = await SupaFlow.client
+        .from('pedidos')
+        .select('id')
+        .eq('cliente_id', user.id)
+        .eq('tienda_id', storeId)
+        .eq('status', 'carrito')
+        .maybeSingle();
 
-      if (existingCart != null) {
-        String id = existingCart['id'];
-        appState.carritoActual = id;
-        return id;
-      }
-
-      // 2. Si no existe, recién ahí creamos uno nuevo
-      final newPedido = await SupaFlow.client
-          .from('pedidos')
-          .insert({'user_id': user.id, 'status': 'carrito'})
-          .select()
-          .single();
-      appState.carritoActual = newPedido['id'];
-      return newPedido['id'];
-    } catch (e) {
-      debugPrint(
-          'Error creating active cart (possible foreign key violation): $e');
-      throw Exception(
-          'User not found in database. Please re-login or contact support.');
+    if (existingCart != null) {
+      final String id = existingCart['id'];
+      appState.carritoActual = id;
+      return id;
     }
+
+    final newPedido = await SupaFlow.client
+        .from('pedidos')
+        .insert({
+          'cliente_id': user.id,
+          'tienda_id': storeId,
+          'status': 'carrito',
+        })
+        .select()
+        .single();
+    appState.carritoActual = newPedido['id'];
+    return newPedido['id'];
   }
 }

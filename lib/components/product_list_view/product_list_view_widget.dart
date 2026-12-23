@@ -160,12 +160,20 @@ class _ProductListViewWidgetState extends State<ProductListViewWidget>
         hoverColor: Colors.transparent,
         highlightColor: Colors.transparent,
         onTap: () async {
-          context.pushNamed(
-            ProductDetailsWidget.routeName,
-            queryParameters: {
-              'productRef': widget.productRef?.id,
-            }.withoutNulls,
-          );
+          final id = widget.productRef?.id ?? '';
+          if (id.isEmpty) return;
+          final slug = FFAppState().activeStoreSlug;
+          if (slug.isNotEmpty) {
+            context.pushNamed(
+              StorefrontResolverPage.productRouteName,
+              pathParameters: {'slug': slug, 'productId': id},
+            );
+          } else {
+            context.pushNamed(
+              ProductDetailsWidget.routeName,
+              queryParameters: {'productId': id}.withoutNulls,
+            );
+          }
         },
         child: Container(
           width: double.infinity,

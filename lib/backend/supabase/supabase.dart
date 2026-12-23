@@ -28,14 +28,24 @@ class SupaFlow {
   static SupaFlow? _instance;
   static SupaFlow get instance => _instance ??= SupaFlow._();
 
+  static bool get isConfigured =>
+      _kSupabaseUrl.isNotEmpty && _kSupabaseAnonKey.isNotEmpty;
+
   final _supabase = Supabase.instance.client;
   static SupabaseClient get client => instance._supabase;
 
-  static Future initialize() => Supabase.initialize(
-        url: _kSupabaseUrl,
-        anonKey: _kSupabaseAnonKey,
-        debug: false,
-        authOptions:
-            const FlutterAuthClientOptions(authFlowType: AuthFlowType.pkce),
+  static Future initialize() {
+    if (!isConfigured) {
+      throw StateError(
+        'Faltan credenciales de Supabase (SUPABASE_URL / SUPABASE_ANON_KEY).',
       );
+    }
+    return Supabase.initialize(
+      url: _kSupabaseUrl,
+      anonKey: _kSupabaseAnonKey,
+      debug: false,
+      authOptions:
+          const FlutterAuthClientOptions(authFlowType: AuthFlowType.pkce),
+    );
+  }
 }

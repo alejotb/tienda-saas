@@ -1,7 +1,8 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:provider/provider.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart'; // Importación necesaria
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
@@ -17,6 +18,7 @@ import 'package:baul_pandora/pages/administracion/admin_despachos_page.dart';
 import 'package:baul_pandora/pages/administracion/admin_inventario_page.dart';
 import 'package:baul_pandora/pages/administracion/admin_auditoria_page.dart';
 import 'package:baul_pandora/pages/administracion/admin_dashboard_page.dart';
+import 'package:baul_pandora/services/store_service.dart';
 import 'package:baul_pandora/services/store_theme_service.dart';
 import 'package:baul_pandora/index.dart';
 
@@ -30,21 +32,92 @@ void main() async {
     await dotenv.load(fileName: ".env");
   } catch (_) {}
 
-  // 1. Inicializar Supabase
-  await SupaFlow.initialize();
-
-  // 2. Inicializar Isar (Nuestra nueva base de datos local)
-  //await IsarService.instance.init();
+  // 1. Inicializar Supabase de forma segura
+  try {
+    await SupaFlow.initialize();
+  } catch (e) {
+    runApp(_StartupErrorApp(errorMessage: e.toString()));
+    return;
+  }
 
   await FlutterFlowTheme.initialize();
 
   final appState = FFAppState(); // Initialize FFAppState
   await appState.initializePersistedState();
 
+  // 2. Resolución automática de dominio personalizado (ej: mitienda.com -> catálogo público)
+  if (kIsWeb) {
+    final host = Uri.base.host;
+    if (StoreService.isCustomStoreHost(host)) {
+      try {
+        final domainStore = await StoreService.instance.getStoreByDomain(host);
+        if (domainStore != null && domainStore.activa) {
+          appState.activeStoreId = domainStore.id;
+          appState.activeStoreSlug = domainStore.slug;
+          StoreThemeService.instance.setStore(domainStore);
+          AppStateNotifier.instance.customDomainStore = domainStore;
+        }
+      } catch (e) {
+        debugPrint('Error resolviendo dominio personalizado ($host): $e');
+      }
+    }
+  }
+
   runApp(ChangeNotifierProvider(
     create: (context) => appState,
     child: const MyApp(),
   ));
+}
+
+class _StartupErrorApp extends StatelessWidget {
+  const _StartupErrorApp({required this.errorMessage});
+
+  final String errorMessage;
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      title: 'Bottekia',
+      home: Scaffold(
+        backgroundColor: const Color(0xFFF8FAFC),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 460),
+              child: Container(
+                padding: const EdgeInsets.all(28),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.cloud_off_rounded, size: 52, color: Color(0xFF4F46E5)),
+                    const SizedBox(height: 16),
+                    const Text(
+                      'Bottekia está en mantenimiento',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      errorMessage,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class MyApp extends StatefulWidget {
@@ -306,7 +379,7 @@ class _NavBarPageState extends State<NavBarPage> {
                     items: const [
                       BottomNavigationBarItem(
                           icon: Icon(Icons.home_outlined, size: 24.0),
-                          label: 'Home'),
+                          label: 'Inicio'),
                       BottomNavigationBarItem(
                           icon: Icon(Icons.favorite_border, size: 24.0),
                           label: 'Favoritos'),

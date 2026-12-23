@@ -174,38 +174,61 @@ class CheckoutFullPageModel extends FlutterFlowModel<CheckoutFullPageWidget> {
   // ---------------------------------------
 
   Future<void> initializeProducts(String? productIdsJson) async {
-    if (productIdsJson == null) return;
-    
-    final List<dynamic> selection = jsonDecode(productIdsJson);
-    
-    // Obtener productos necesarios desde Supabase para mapear detalles
-    final productos = await ProductosTable().queryRows(
-      queryFn: (q) => q,
-    );
-    
-    // Mapear combinando los detalles con la cantidad seleccionada
-    List<Map<String, dynamic>> tempProductos = [];
-    for (var item in selection) {
-      final idBuscado = item['id']?.toString().trim();
-      
-      if (idBuscado == null || idBuscado == 'null') continue;
+    if (productIdsJson == null || productIdsJson.trim().isEmpty) return;
+    final storeId = FFAppState().activeStoreId;
+    if (storeId.isEmpty) return;
 
-      final p = productos.firstWhere(
-        (prod) => prod.id.toString().trim() == idBuscado, 
-        orElse: () => ProductosRow({}), 
-      );
-      
-      if (p.data['id'] != null) {
+    final List<dynamic> selection = jsonDecode(productIdsJson);
+    final requestedIds = selection
+        .map((item) => item['id']?.toString().trim() ?? '')
+        .where((id) => id.isNotEmpty && id != 'null')
+        .toSet()
+        .toList();
+
+    if (requestedIds.isEmpty) {
+      productosSeleccionados = [];
+      return;
+    }
+
+    // Obtener solo los productos seleccionados de la tienda activa
+    final productos = await ProductosTable().queryRows(
+      queryFn: (q) => q
+          .eq('tienda_id', storeId)
+          .eq('activo', true)
+          .inFilter('id', requestedIds),
+    );
+
+    final byId = {for (final p in productos) p.id.trim(): p};
+
+    final List<Map<String, dynamic>> tempProductos = [];
+    final Set<String> apartadosPedidoIds = {};
+    for (final item in selection) {
+      final idBuscado = item['id']?.toString().trim();
+      if (idBuscado == null || idBuscado.isEmpty || idBuscado == 'null') continue;
+
+      final p = byId[idBuscado];
+      if (p != null) {
+        final pid = item['pedido_id']?.toString();
+        if (pid != null && pid.isNotEmpty) {
+          apartadosPedidoIds.add(pid);
+        }
         tempProductos.add({
           'id': p.id,
           'nombre': p.nombre,
           'precio': p.precio,
-          'cantidad': item['cantidad'] ?? 1,
-          'pedido_id': item['pedido_id'], // Capturar pedido_id si existe
+          'cantidad': (item['cantidad'] as num?)?.toInt() ?? 1,
+          'pedido_id': pid,
         });
       }
     }
     productosSeleccionados = tempProductos;
+
+    if (apartadosPedidoIds.isNotEmpty) {
+      saldoApartados = await CartService.instance
+          .fetchVerifiedPaidTotalForPedidos(apartadosPedidoIds.toList());
+    } else {
+      saldoApartados = 0.0;
+    }
   }
   
   // --- Lógica de validación centralizada ---

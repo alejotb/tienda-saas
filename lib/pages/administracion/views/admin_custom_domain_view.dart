@@ -179,13 +179,19 @@ class _AdminCustomDomainViewState extends State<AdminCustomDomainView> {
                     children: [
                       const Icon(Icons.link_rounded, color: Colors.grey, size: 20),
                       const SizedBox(width: 8),
-                      Text(
-                        'app.com/${_store!.slug}',
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                      Expanded(
+                        child: Text(
+                          'bottekia.com/t/${_store!.slug}',
+                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
-                      const Spacer(),
+                      const SizedBox(width: 8),
                       OutlinedButton.icon(
-                        onPressed: () => _copyToClipboard('https://app.com/${_store!.slug}', 'Enlace'),
+                        onPressed: () => _copyToClipboard(
+                          StoreService.buildPublicStoreUrl(_store!.slug),
+                          'Enlace',
+                        ),
                         icon: const Icon(Icons.copy_rounded, size: 16),
                         label: const Text('Copiar'),
                       ),
@@ -272,16 +278,16 @@ class _AdminCustomDomainViewState extends State<AdminCustomDomainView> {
               theme: theme,
               type: 'CNAME',
               host: 'www',
-              target: 'cname.mitienda-saas.com',
-              purpose: 'Redirige www.mitienda.com hacia el servidor de la tienda',
+              target: 'tiendas.bottekia.com',
+              purpose: 'Apunta www.mitienda.com a Bottekia (Cloudflare for SaaS con HTTPS automático)',
             ),
             const SizedBox(height: 12),
             _buildDnsRecordCard(
               theme: theme,
-              type: 'A',
+              type: 'CNAME (o ALIAS)',
               host: '@',
-              target: '199.36.158.100',
-              purpose: 'Redirige el dominio raíz (mitienda.com)',
+              target: 'tiendas.bottekia.com',
+              purpose: 'Apunta el dominio raíz (mitienda.com) sin contratar hosting adicional',
             ),
           ],
         ),

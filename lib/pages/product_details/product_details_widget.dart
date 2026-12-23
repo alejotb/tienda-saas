@@ -19,16 +19,21 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import 'product_details_model.dart';
 export 'product_details_model.dart';
+import 'package:flutter/services.dart';
+import 'package:baul_pandora/services/store_service.dart';
+import 'package:baul_pandora/services/store_theme_service.dart';
 import 'package:baul_pandora/flutter_flow/custom_functions.dart' as functions;
 
 
 class ProductDetailsWidget extends StatefulWidget {
   const ProductDetailsWidget({
     super.key,
-    required this.productRef,
+    this.productRef,
+    this.productId,
   });
 
   final ProductosRow? productRef;
+  final String? productId;
 
   static String routeName = 'productDetails';
   static String routePath = '/productDetails';
@@ -43,6 +48,10 @@ class _ProductDetailsWidgetState extends State<ProductDetailsWidget>
   late PageController _imagePageController;
   Timer? _autoSlideTimer;
   bool _userInteractedWithSlider = false;
+  ProductosRow? _resolvedProduct;
+  bool _isLoadingProduct = false;
+
+  ProductosRow? get _baseProduct => widget.productRef ?? _resolvedProduct;
 
   final scaffoldKey = GlobalKey<ScaffoldState>();
 
@@ -54,10 +63,13 @@ class _ProductDetailsWidgetState extends State<ProductDetailsWidget>
     _model = createModel(context, () => ProductDetailsModel());
     _imagePageController = PageController(initialPage: _model.index);
 
-    _loadVariations();
-
-    // Cargar productos relacionados
-    _loadRelatedProducts();
+    if (widget.productRef != null) {
+      _resolvedProduct = widget.productRef;
+      _loadVariations();
+      _loadRelatedProducts();
+    } else if (widget.productId != null && widget.productId!.trim().isNotEmpty) {
+      _loadProductById(widget.productId!.trim());
+    }
 
     _setupAutoSlideTimer();
 
@@ -145,13 +157,64 @@ class _ProductDetailsWidgetState extends State<ProductDetailsWidget>
     });
   }
 
+  Future<void> _loadProductById(String id) async {
+    setState(() => _isLoadingProduct = true);
+    try {
+      final rows = await ProductosTable().queryRows(
+        queryFn: (q) {
+          var query = q.eq('id', id).eq('activo', true);
+          if (FFAppState().activeStoreId.isNotEmpty) {
+            query = query.eq('tienda_id', FFAppState().activeStoreId);
+          }
+          return query;
+        },
+        limit: 1,
+      );
+      if (!mounted) return;
+      setState(() {
+        _resolvedProduct = rows.firstOrNull;
+        _isLoadingProduct = false;
+      });
+      if (_resolvedProduct != null) {
+        await _loadVariations();
+        await _loadRelatedProducts();
+      }
+    } catch (_) {
+      if (mounted) setState(() => _isLoadingProduct = false);
+    }
+  }
+
+  void _copyShareProductLink(ProductosRow product) {
+    final store = StoreThemeService.instance.currentStore;
+    final slug = store?.slug.isNotEmpty == true
+        ? store!.slug
+        : FFAppState().activeStoreSlug;
+    final url = slug.isNotEmpty
+        ? StoreService.buildPublicProductUrl(
+            slug,
+            product.id,
+            customDomain: (store?.estadoDominio == 'conectado' ||
+                    store?.estadoDominio == 'activo')
+                ? store?.dominioPersonalizado
+                : null,
+          )
+        : 'https://bottekia.com/productDetails?productId=${product.id}';
+    Clipboard.setData(ClipboardData(text: url));
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Enlace del producto copiado al portapapeles'),
+        backgroundColor: Color(0xFF16A34A),
+      ),
+    );
+  }
+
   void _setupAutoSlideTimer() {
     _autoSlideTimer?.cancel();
     _autoSlideTimer = Timer.periodic(const Duration(seconds: 4), (timer) {
       if (!mounted || !_imagePageController.hasClients || _userInteractedWithSlider) return;
       final images = _model.combinedImages.isNotEmpty
           ? _model.combinedImages
-          : (widget.productRef?.imagePath ?? []);
+          : (_baseProduct?.imagePath ?? []);
       if (images.length <= 1) return;
       final next = (_model.index + 1) % images.length;
       _imagePageController.animateToPage(
@@ -171,41 +234,63 @@ class _ProductDetailsWidgetState extends State<ProductDetailsWidget>
   }
 
   Future<void> _loadRelatedProducts() async {
-    final categorias = widget.productRef?.categoriaIdWoo;
-    if (categorias == null || categorias.isEmpty) return;
+    final base = _baseProduct;
+    if (base == null) return;
+    final storeId = base.tiendaId?.isNotEmpty == true
+        ? base.tiendaId!
+        : FFAppState().activeStoreId;
+    if (storeId.isEmpty) return;
 
-    final productosTable = ProductosTable();
-    final allProducts = await productosTable.queryRows(queryFn: (query) {
-      return query
-          .filter('categoria_id_woo', 'cs', categorias)
-          .neq('id', widget.productRef!.id)
-          .eq('es_variacion', false);
-    }, limit: 10);
+    final categorias = base.categorias;
+    if (categorias.isEmpty) return;
 
-    if (mounted) {
-      safeSetState(() {
-        _model.relatedProducts = allProducts;
-      });
+    try {
+      final productosTable = ProductosTable();
+      final allProducts = await productosTable.queryRows(queryFn: (query) {
+        return query
+            .eq('tienda_id', storeId)
+            .eq('activo', true)
+            .overlaps('categorias', categorias)
+            .neq('id', base.id)
+            .eq('es_variacion', false);
+      }, limit: 10);
+
+      if (mounted) {
+        safeSetState(() {
+          _model.relatedProducts = allProducts;
+        });
+      }
+    } catch (e) {
+      debugPrint('Error cargando productos relacionados: $e');
     }
   }
 
   Future<void> _loadVariations() async {
-    if (widget.productRef == null) {
+    final base = _baseProduct;
+    if (base == null) {
       return;
     }
-    
+
     // Configurar estado inicial
-    _model.currentActiveProduct = widget.productRef;
-    
-    if (widget.productRef!.imagePath != null) {
-      _model.combinedImages.addAll(widget.productRef!.imagePath!);
+    _model.currentActiveProduct = base;
+
+    if (base.imagePath != null) {
+      _model.combinedImages.addAll(base.imagePath!);
     }
-    
+
+    final storeId = base.tiendaId?.isNotEmpty == true
+        ? base.tiendaId!
+        : FFAppState().activeStoreId;
+
     final variaciones = await ProductosTable().queryRows(queryFn: (q) {
-      if (widget.productRef!.idWoo != null) {
-        return q.eq('parent_id_woo', widget.productRef!.idWoo!);
+      var query = q.eq('activo', true);
+      if (storeId.isNotEmpty) {
+        query = query.eq('tienda_id', storeId);
+      }
+      if (base.idWoo != null) {
+        return query.eq('parent_id_woo', base.idWoo!);
       } else {
-        return q.eq('parent_id', widget.productRef!.id);
+        return query.eq('parent_id', base.id);
       }
     });
     
@@ -321,7 +406,7 @@ class _ProductDetailsWidgetState extends State<ProductDetailsWidget>
     }
     
     // Si no encuentra match perfecto, vuelve al padre
-    _model.currentActiveProduct = widget.productRef;
+    _model.currentActiveProduct = _baseProduct;
   }
 
   void _updateProductBasedOnImageIndex() {
@@ -346,9 +431,8 @@ class _ProductDetailsWidgetState extends State<ProductDetailsWidget>
     }
     
     // Si la imagen pertenece al padre, devolvemos al padre
-    if (widget.productRef?.imagePath != null && widget.productRef!.imagePath!.contains(currentImg)) {
-      _model.currentActiveProduct = widget.productRef;
-      // Optionally reset chips here, but leaving them as is might be fine
+    if (_baseProduct?.imagePath != null && _baseProduct!.imagePath!.contains(currentImg)) {
+      _model.currentActiveProduct = _baseProduct;
     }
   }
 
@@ -417,11 +501,25 @@ class _ProductDetailsWidgetState extends State<ProductDetailsWidget>
   Widget build(BuildContext context) {
     context.watch<FFAppState>();
 
-    final currentProduct = _model.currentActiveProduct ?? widget.productRef;
-    final images = _model.combinedImages.isNotEmpty ? _model.combinedImages : (widget.productRef?.imagePath ?? []);
+    if (_isLoadingProduct) {
+      return Scaffold(
+        backgroundColor: FlutterFlowTheme.of(context).primaryBackground,
+        body: Center(
+          child: CircularProgressIndicator(
+            color: FlutterFlowTheme.of(context).primary,
+          ),
+        ),
+      );
+    }
+
+    final baseProduct = _baseProduct;
+    final currentProduct = _model.currentActiveProduct ?? baseProduct;
+    final images = _model.combinedImages.isNotEmpty
+        ? _model.combinedImages
+        : (baseProduct?.imagePath ?? []);
 
     // --- NULL GUARD ---
-    if (widget.productRef == null) {
+    if (baseProduct == null) {
       return Scaffold(
         backgroundColor: FlutterFlowTheme.of(context).primaryBackground,
         body: Center(
@@ -749,38 +847,54 @@ class _ProductDetailsWidgetState extends State<ProductDetailsWidget>
                                                                 child: Builder(
                                                                   builder: (context) {
                                                                     final isFavorite = FFAppState().itemsFavoritos.contains(currentProduct?.id);
-                                                                    return InkWell(
-                                                                      onTap: () async {
-                                                                        await FavoritesService.instance
-                                                                            .toggleFavorite(currentProduct!.id);
-                                                                        safeSetState(() {});
-                                                                        ScaffoldMessenger.of(context).showSnackBar(
-                                                                          SnackBar(
-                                                                            content: Text(
-                                                                              isFavorite
-                                                                                  ? '¡Has eliminado ${currentProduct?.nombre} de tus favoritos!'
-                                                                                  : '¡Has agregado ${currentProduct?.nombre} a tus favoritos!',
-                                                                              style: FlutterFlowTheme.of(context).titleSmall.override(
-                                                                                    font: GoogleFonts.interTight(
-                                                                                      fontWeight: FlutterFlowTheme.of(context).titleSmall.fontWeight,
-                                                                                      fontStyle: FlutterFlowTheme.of(context).titleSmall.fontStyle,
-                                                                                    ),
-                                                                                    color: FlutterFlowTheme.of(context).info,
-                                                                                    letterSpacing: 0.0,
-                                                                                  ),
-                                                                            ),
-                                                                            duration: const Duration(milliseconds: 4000),
-                                                                            backgroundColor: FlutterFlowTheme.of(context).primary,
+                                                                    return Row(
+                                                                      mainAxisSize: MainAxisSize.min,
+                                                                      children: [
+                                                                        InkWell(
+                                                                          onTap: () async {
+                                                                            await FavoritesService.instance
+                                                                                .toggleFavorite(currentProduct!.id);
+                                                                            safeSetState(() {});
+                                                                            if (!context.mounted) return;
+                                                                            ScaffoldMessenger.of(context).showSnackBar(
+                                                                              SnackBar(
+                                                                                content: Text(
+                                                                                  isFavorite
+                                                                                      ? '¡Has eliminado ${currentProduct.nombre} de tus favoritos!'
+                                                                                      : '¡Has agregado ${currentProduct.nombre} a tus favoritos!',
+                                                                                  style: FlutterFlowTheme.of(context).titleSmall.override(
+                                                                                        font: GoogleFonts.interTight(
+                                                                                          fontWeight: FlutterFlowTheme.of(context).titleSmall.fontWeight,
+                                                                                          fontStyle: FlutterFlowTheme.of(context).titleSmall.fontStyle,
+                                                                                        ),
+                                                                                        color: FlutterFlowTheme.of(context).info,
+                                                                                        letterSpacing: 0.0,
+                                                                                      ),
+                                                                                ),
+                                                                                duration: const Duration(milliseconds: 4000),
+                                                                                backgroundColor: FlutterFlowTheme.of(context).primary,
+                                                                              ),
+                                                                            );
+                                                                          },
+                                                                          child: Icon(
+                                                                            isFavorite ? Icons.favorite_rounded : Icons.favorite_border,
+                                                                            color: isFavorite
+                                                                                ? FlutterFlowTheme.of(context).primary
+                                                                                : FlutterFlowTheme.of(context).secondaryText,
+                                                                            size: 30.0,
                                                                           ),
-                                                                        );
-                                                                      },
-                                                                      child: Icon(
-                                                                        isFavorite ? Icons.favorite_rounded : Icons.favorite_border,
-                                                                        color: isFavorite 
-                                                                            ? FlutterFlowTheme.of(context).primary 
-                                                                            : FlutterFlowTheme.of(context).secondaryText,
-                                                                        size: 30.0,
-                                                                      ),
+                                                                        ),
+                                                                        const SizedBox(width: 14),
+                                                                        OutlinedButton.icon(
+                                                                          onPressed: () => _copyShareProductLink(baseProduct),
+                                                                          icon: const Icon(Icons.share_rounded, size: 18),
+                                                                          label: const Text('Compartir enlace'),
+                                                                          style: OutlinedButton.styleFrom(
+                                                                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                                                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                                                          ),
+                                                                        ),
+                                                                      ],
                                                                     );
                                                                   },
                                                                 ),
@@ -810,7 +924,7 @@ class _ProductDetailsWidgetState extends State<ProductDetailsWidget>
                                                             crossAxisAlignment: CrossAxisAlignment.start,
                                                             children: [
                                                               Text(
-                                                                valueOrDefault<String>(currentProduct?.nombre, 'Unknown'),
+                                                                valueOrDefault<String>(currentProduct?.nombre, 'Producto'),
                                                                 style: FlutterFlowTheme.of(context).headlineLarge.override(
                                                                       font: GoogleFonts.interTight(
                                                                         fontWeight: FlutterFlowTheme.of(context).headlineLarge.fontWeight,
@@ -839,38 +953,54 @@ class _ProductDetailsWidgetState extends State<ProductDetailsWidget>
                                                                 child: Builder(
                                                                   builder: (context) {
                                                                     final isFavorite = FFAppState().itemsFavoritos.contains(currentProduct?.id);
-                                                                    return InkWell(
-                                                                      onTap: () async {
-                                                                        await FavoritesService.instance
-                                                                            .toggleFavorite(currentProduct!.id);
-                                                                        safeSetState(() {});
-                                                                        ScaffoldMessenger.of(context).showSnackBar(
-                                                                          SnackBar(
-                                                                            content: Text(
-                                                                              isFavorite
-                                                                                  ? '¡Has eliminado ${currentProduct?.nombre} de tus favoritos!'
-                                                                                  : '¡Has agregado ${currentProduct?.nombre} a tus favoritos!',
-                                                                              style: FlutterFlowTheme.of(context).titleSmall.override(
-                                                                                    font: GoogleFonts.interTight(
-                                                                                      fontWeight: FlutterFlowTheme.of(context).titleSmall.fontWeight,
-                                                                                      fontStyle: FlutterFlowTheme.of(context).titleSmall.fontStyle,
-                                                                                    ),
-                                                                                    color: FlutterFlowTheme.of(context).info,
-                                                                                    letterSpacing: 0.0,
-                                                                                  ),
-                                                                            ),
-                                                                            duration: const Duration(milliseconds: 4000),
-                                                                            backgroundColor: FlutterFlowTheme.of(context).primary,
+                                                                    return Row(
+                                                                      mainAxisSize: MainAxisSize.min,
+                                                                      children: [
+                                                                        InkWell(
+                                                                          onTap: () async {
+                                                                            await FavoritesService.instance
+                                                                                .toggleFavorite(currentProduct!.id);
+                                                                            safeSetState(() {});
+                                                                            if (!context.mounted) return;
+                                                                            ScaffoldMessenger.of(context).showSnackBar(
+                                                                              SnackBar(
+                                                                                content: Text(
+                                                                                  isFavorite
+                                                                                      ? '¡Has eliminado ${currentProduct.nombre} de tus favoritos!'
+                                                                                      : '¡Has agregado ${currentProduct.nombre} a tus favoritos!',
+                                                                                  style: FlutterFlowTheme.of(context).titleSmall.override(
+                                                                                        font: GoogleFonts.interTight(
+                                                                                          fontWeight: FlutterFlowTheme.of(context).titleSmall.fontWeight,
+                                                                                          fontStyle: FlutterFlowTheme.of(context).titleSmall.fontStyle,
+                                                                                        ),
+                                                                                        color: FlutterFlowTheme.of(context).info,
+                                                                                        letterSpacing: 0.0,
+                                                                                      ),
+                                                                                ),
+                                                                                duration: const Duration(milliseconds: 4000),
+                                                                                backgroundColor: FlutterFlowTheme.of(context).primary,
+                                                                              ),
+                                                                            );
+                                                                          },
+                                                                          child: Icon(
+                                                                            isFavorite ? Icons.favorite_rounded : Icons.favorite_border,
+                                                                            color: isFavorite
+                                                                                ? FlutterFlowTheme.of(context).primary
+                                                                                : FlutterFlowTheme.of(context).secondaryText,
+                                                                            size: 30.0,
                                                                           ),
-                                                                        );
-                                                                      },
-                                                                      child: Icon(
-                                                                        isFavorite ? Icons.favorite_rounded : Icons.favorite_border,
-                                                                        color: isFavorite 
-                                                                            ? FlutterFlowTheme.of(context).primary 
-                                                                            : FlutterFlowTheme.of(context).secondaryText,
-                                                                        size: 30.0,
-                                                                      ),
+                                                                        ),
+                                                                        const SizedBox(width: 14),
+                                                                        OutlinedButton.icon(
+                                                                          onPressed: () => _copyShareProductLink(baseProduct),
+                                                                          icon: const Icon(Icons.share_rounded, size: 18),
+                                                                          label: const Text('Compartir'),
+                                                                          style: OutlinedButton.styleFrom(
+                                                                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                                                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                                                          ),
+                                                                        ),
+                                                                      ],
                                                                     );
                                                                   },
                                                                 ),

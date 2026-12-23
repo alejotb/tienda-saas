@@ -394,18 +394,28 @@ class BulkImportService {
         continue;
       }
 
-      // Parsear precio
+      // Parsear precio con soporte de separadores de miles (1,250.50 / 1.250,50) y rechazo de negativos
       double price = 0.0;
       if (priceIndex >= 0 && priceIndex < row.length) {
-        final rawPrice = row[priceIndex]?.toString().replaceAll(r'$', '').replaceAll(',', '.').trim() ?? '0';
-        price = double.tryParse(rawPrice) ?? 0.0;
+        final parsedPrice = parseFlexiblePrice(row[priceIndex]);
+        if (parsedPrice == null || parsedPrice < 0) {
+          errorList.add('Fila ${i + 2} ("$rawName"): precio inválido o negativo.');
+          skipped++;
+          continue;
+        }
+        price = parsedPrice;
       }
 
-      // Parsear stock
+      // Parsear stock (no negativo)
       int stock = 0;
       if (stockIndex >= 0 && stockIndex < row.length) {
-        final rawStock = row[stockIndex]?.toString().trim() ?? '0';
-        stock = int.tryParse(rawStock) ?? 0;
+        final parsedStock = parseNonNegativeStock(row[stockIndex]);
+        if (parsedStock == null) {
+          errorList.add('Fila ${i + 2} ("$rawName"): stock negativo o inválido.');
+          skipped++;
+          continue;
+        }
+        stock = parsedStock;
       }
 
       // Código de barras / SKU
@@ -513,5 +523,82 @@ class BulkImportService {
       limitReached: limitHitDuringImport,
       message: successMsg,
     );
+  }
+
+  /// Parsea precios en múltiples formatos (`1,250.50`, `1.250,50`, `$ 19.99`, `1500`).
+  /// Retorna `null` si el valor es inválido o negativo.
+  static double? parseFlexiblePrice(dynamic raw) {
+    if (raw == null) return 0.0;
+    if (raw is num) {
+      final v = raw.toDouble();
+      return v < 0 ? null : v;
+    }
+
+    var text = raw.toString().trim();
+    if (text.isEmpty) return 0.0;
+
+    // Rechazar negativos explícitos o formatos contables entre paréntesis
+    if (text.startsWith('-') || (text.startsWith('(') && text.endsWith(')'))) {
+      return null;
+    }
+
+    // Remover símbolos de moneda y espacios ($, USD, Bs., EUR, etc.)
+    text = text.replaceAll(RegExp(r'[^0-9.,\-]'), '');
+    if (text.isEmpty || text.contains('-')) return null;
+
+    final hasComma = text.contains(',');
+    final hasDot = text.contains('.');
+
+    String normalized = text;
+    if (hasComma && hasDot) {
+      final lastComma = text.lastIndexOf(',');
+      final lastDot = text.lastIndexOf('.');
+      if (lastComma > lastDot) {
+        // Formato europeo/latino: 1.250,50 -> 1250.50
+        normalized = text.replaceAll('.', '').replaceAll(',', '.');
+      } else {
+        // Formato anglosajón: 1,250.50 -> 1250.50
+        normalized = text.replaceAll(',', '');
+      }
+    } else if (hasComma) {
+      final parts = text.split(',');
+      if (parts.length == 2 && parts[1].length <= 2) {
+        // Coma decimal: 45,50 -> 45.50
+        normalized = '${parts[0]}.${parts[1]}';
+      } else if (parts.length > 2 || (parts.length == 2 && parts[1].length == 3)) {
+        // Coma como separador de miles: 1,250 o 1,250,000 -> 1250
+        normalized = text.replaceAll(',', '');
+      } else {
+        normalized = text.replaceAll(',', '.');
+      }
+    } else if (hasDot) {
+      final parts = text.split('.');
+      if (parts.length > 2) {
+        // Múltiples puntos como separador de miles: 1.250.000 -> 1250000
+        normalized = text.replaceAll('.', '');
+      }
+    }
+
+    final parsed = double.tryParse(normalized);
+    if (parsed == null || parsed.isNaN || parsed.isInfinite || parsed < 0) {
+      return null;
+    }
+    return parsed;
+  }
+
+  /// Parsea stock entero no negativo (`1,000`, `25`, `25.0`). Retorna `null` si es negativo o inválido.
+  static int? parseNonNegativeStock(dynamic raw) {
+    if (raw == null) return 0;
+    if (raw is int) return raw < 0 ? null : raw;
+    if (raw is num) {
+      if (raw < 0) return null;
+      return raw.round();
+    }
+    final text = raw.toString().trim();
+    if (text.isEmpty) return 0;
+    if (text.startsWith('-')) return null;
+    final parsedDouble = parseFlexiblePrice(text);
+    if (parsedDouble == null || parsedDouble < 0) return null;
+    return parsedDouble.round();
   }
 }

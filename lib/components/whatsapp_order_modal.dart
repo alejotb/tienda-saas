@@ -91,7 +91,7 @@ class _WhatsAppOrderModalState extends State<WhatsAppOrderModal> {
         notes: _notesController.text.trim().isNotEmpty ? _notesController.text.trim() : null,
       );
 
-      final launched = await WhatsAppOrderService.instance.submitAndOpenWhatsApp(
+      final result = await WhatsAppOrderService.instance.submitAndOpenWhatsApp(
         storeId: storeId,
         storeName: storeName,
         storePhone: storePhone,
@@ -101,14 +101,25 @@ class _WhatsAppOrderModalState extends State<WhatsAppOrderModal> {
         customer: customerInfo,
       );
 
-      // Limpiar carrito local
-      for (final item in widget.items) {
-        final id = item['id']?.toString() ?? '';
-        final price = (item['precio'] as num?)?.toDouble() ?? 0.0;
-        if (id.isNotEmpty) {
-          await CartService.instance.removeItem(id, price);
+      if (!result.success) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(result.errorMessage ?? 'No se pudo registrar tu pedido.'),
+              backgroundColor: Colors.red,
+              duration: const Duration(seconds: 5),
+            ),
+          );
         }
+        return;
       }
+
+      // Limpiar carrito únicamente cuando el pedido quedó confirmado en BD
+      final purchasedIds = widget.items
+          .map((item) => (item['idProducto'] ?? item['id'])?.toString() ?? '')
+          .where((id) => id.isNotEmpty)
+          .toList();
+      await CartService.instance.removePurchasedItems(purchasedIds);
 
       if (mounted) {
         Navigator.of(context).pop();
@@ -116,7 +127,7 @@ class _WhatsAppOrderModalState extends State<WhatsAppOrderModal> {
 
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(launched
+            content: Text(result.launchedWhatsApp
                 ? '✅ ¡Pedido registrado! Redirigiendo a WhatsApp...'
                 : '✅ Pedido registrado con éxito en la tienda.'),
             backgroundColor: const Color(0xFF16A34A),

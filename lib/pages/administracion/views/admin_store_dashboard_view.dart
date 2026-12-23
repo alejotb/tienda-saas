@@ -6,6 +6,7 @@ import 'package:baul_pandora/services/store_theme_service.dart';
 import 'package:baul_pandora/backend/supabase/supabase.dart';
 import 'package:baul_pandora/pages/administracion/components/bulk_product_import_modal.dart';
 import 'package:baul_pandora/components/store_selector_modal.dart';
+import 'package:baul_pandora/components/store_share_dialog.dart';
 import 'admin_subscription_view.dart';
 import 'admin_custom_domain_view.dart';
 
@@ -237,24 +238,52 @@ class _AdminStoreDashboardViewState extends State<AdminStoreDashboardView> {
                   ],
                 ),
                 const SizedBox(height: 4),
-                Row(
-                  children: [
-                    const Icon(Icons.link_rounded, size: 16, color: Colors.grey),
-                    const SizedBox(width: 4),
-                    Text(
-                      'app.com/${_store!.slug}',
-                      style: theme.bodySmall.override(color: theme.secondaryText, fontWeight: FontWeight.w600),
-                    ),
-                  ],
+                InkWell(
+                  onTap: () => StoreShareDialog.show(context, _store!),
+                  borderRadius: BorderRadius.circular(6),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.link_rounded, size: 16, color: primaryColor),
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(
+                          (_store!.dominioPersonalizado != null &&
+                                  _store!.dominioPersonalizado!.isNotEmpty &&
+                                  (_store!.estadoDominio == 'conectado' ||
+                                      _store!.estadoDominio == 'activo'))
+                              ? _store!.dominioPersonalizado!
+                              : 'bottekia.com/t/${_store!.slug}',
+                          style: theme.bodySmall.override(
+                            color: primaryColor,
+                            fontWeight: FontWeight.w600,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Icon(Icons.qr_code_2_rounded, size: 16, color: primaryColor),
+                    ],
+                  ),
                 ),
               ],
             ),
           ),
 
-          // Botones de Cambiar Tienda y Nueva Tienda
-          Row(
-            mainAxisSize: MainAxisSize.min,
+          // Botones de Compartir QR, Cambiar Tienda y Nueva Tienda
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
             children: [
+              OutlinedButton.icon(
+                onPressed: () => StoreShareDialog.show(context, _store!),
+                icon: const Icon(Icons.qr_code_rounded, size: 18),
+                label: const Text('Compartir / QR'),
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+              ),
               OutlinedButton.icon(
                 onPressed: () {
                   StoreSelectorModal.show(
@@ -271,7 +300,6 @@ class _AdminStoreDashboardViewState extends State<AdminStoreDashboardView> {
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                 ),
               ),
-              const SizedBox(width: 8),
               ElevatedButton.icon(
                 onPressed: () async {
                   final eligibility = await StoreService.instance.checkStoreCreationEligibility();

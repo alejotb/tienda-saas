@@ -8,6 +8,8 @@ import 'package:baul_pandora/flutter_flow/flutter_flow_util.dart';
 import 'package:baul_pandora/components/top_nav/top_nav_widget.dart';
 import 'package:baul_pandora/pages/checkout_full_page/components/checkout_breadcrumbs.dart';
 import 'package:baul_pandora/services/cart_service.dart';
+import 'package:baul_pandora/services/store_service.dart';
+import 'package:baul_pandora/services/store_theme_service.dart';
 import 'package:baul_pandora/backend/schema/structs/index.dart';
 import 'package:baul_pandora/auth/supabase_auth/auth_util.dart';
 import 'package:baul_pandora/services/ai/gemini_vision_service.dart';
@@ -82,6 +84,52 @@ class _ApartadoPaymentPageState extends State<ApartadoPaymentPage> {
 
   @override
   Widget build(BuildContext context) {
+    final store = StoreThemeService.instance.currentStore;
+    if (store != null && !store.permiteApartados) {
+      return Scaffold(
+        backgroundColor: FlutterFlowTheme.of(context).primaryBackground,
+        body: SafeArea(
+          child: Column(
+            children: [
+              wrapWithModel(
+                model: _model.topNavModel,
+                updateCallback: () => safeSetState(() {}),
+                child: const TopNavWidget(),
+              ),
+              Expanded(
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.event_busy_rounded,
+                          size: 56,
+                          color: FlutterFlowTheme.of(context).secondaryText,
+                        ),
+                        const SizedBox(height: 16),
+                        Text(
+                          'Esta tienda no tiene habilitada la opción de apartados.',
+                          textAlign: TextAlign.center,
+                          style: FlutterFlowTheme.of(context).titleMedium,
+                        ),
+                        const SizedBox(height: 20),
+                        ElevatedButton(
+                          onPressed: () => context.safePop(),
+                          child: const Text('Volver al carrito'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     return Scaffold(
       key: scaffoldKey,
       backgroundColor: FlutterFlowTheme.of(context).primaryBackground,
@@ -159,32 +207,25 @@ class _ApartadoPaymentPageState extends State<ApartadoPaymentPage> {
                                                   _uploadedImageUrl = url);
 
                                               if (aiData != null) {
-                                                // --- Validación del tipo de pago ---
+                                                // --- Validación normalizada del tipo de pago ---
                                                 final String aiTipoPago =
-                                                    aiData['tipo_pago']
-                                                            ?.toString()
-                                                            .toLowerCase() ??
-                                                        '';
+                                                    StorePaymentMethod.normalizePaymentType(
+                                                        aiData['tipo_pago']?.toString());
                                                 final String userTipoPago =
-                                                    _model.addPagoModel
-                                                            .dropDownValue
-                                                            ?.toLowerCase() ??
-                                                        '';
+                                                    StorePaymentMethod.normalizePaymentType(
+                                                        _model.addPagoModel.dropDownValue);
 
-                                                bool esValidoTipo = true;
-                                                if (aiTipoPago ==
-                                                        'pago movil' &&
-                                                    userTipoPago !=
-                                                        'pago movil')
-                                                  esValidoTipo = false;
-                                                else if (aiTipoPago ==
-                                                        'binance' &&
-                                                    userTipoPago != 'binance')
-                                                  esValidoTipo = false;
-                                                else if (aiTipoPago ==
-                                                        'paypal' &&
-                                                    userTipoPago != 'paypal')
-                                                  esValidoTipo = false;
+                                                const knownTypes = {
+                                                  'pago_movil',
+                                                  'transferencia',
+                                                  'binance',
+                                                  'paypal',
+                                                  'zelle',
+                                                  'zinli',
+                                                };
+                                                final bool esValidoTipo = aiTipoPago.isEmpty ||
+                                                    !knownTypes.contains(aiTipoPago) ||
+                                                    aiTipoPago == userTipoPago;
 
                                                 if (!esValidoTipo) {
                                                   ScaffoldMessenger.of(context)
@@ -196,8 +237,7 @@ class _ApartadoPaymentPageState extends State<ApartadoPaymentPage> {
                                                           Colors.red,
                                                     ),
                                                   );
-                                                  setState(() => _uploadedImageUrl =
-                                                      null); // Invalida la subida
+                                                  setState(() => _uploadedImageUrl = null);
                                                   return;
                                                 }
                                                 // --- Fin Validación ---

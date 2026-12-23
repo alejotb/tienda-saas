@@ -1,3 +1,4 @@
+import 'package:baul_pandora/backend/schema/structs/index.dart';
 import 'package:baul_pandora/backend/supabase/supabase.dart';
 import 'package:baul_pandora/components/gradient_button/gradient_button_widget.dart';
 import 'package:baul_pandora/components/top_nav/top_nav_widget.dart';
@@ -5,8 +6,6 @@ import 'package:baul_pandora/flutter_flow/flutter_flow_animations.dart';
 import 'package:baul_pandora/flutter_flow/flutter_flow_theme.dart';
 import 'package:baul_pandora/flutter_flow/flutter_flow_util.dart';
 import 'package:baul_pandora/flutter_flow/custom_functions.dart' as functions;
-import 'package:auto_size_text/auto_size_text.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_animate/flutter_animate.dart';
@@ -42,6 +41,49 @@ class _OrderHistoryDetailsWidgetState extends State<OrderHistoryDetailsWidget>
 
   final animationsMap = <String, AnimationInfo>{};
 
+  AddressStruct? _parseShippingAddress(dynamic raw) {
+    if (raw == null) return null;
+    try {
+      if (raw is List) {
+        return functions.jsonToAddressList(raw).firstOrNull;
+      }
+      if (raw is Map) {
+        final m = Map<String, dynamic>.from(raw);
+        if (m.containsKey('addressName') || m.containsKey('address')) {
+          return functions.jsonToAddressList([m]).firstOrNull;
+        }
+        final tipo = m['tipo_entrega']?.toString() ?? 'Envío';
+        final dir = m['direccion']?.toString() ??
+            m['resumen']?.toString() ??
+            m['agencia']?.toString() ??
+            '';
+        return AddressStruct(
+          addressName: m['nombre_receptor']?.toString().isNotEmpty == true
+              ? m['nombre_receptor'].toString()
+              : (m['nombre_direccion']?.toString().isNotEmpty == true
+                  ? m['nombre_direccion'].toString()
+                  : tipo.toUpperCase()),
+          address: dir,
+          address2: m['direccion_2']?.toString() ?? m['telefono']?.toString() ?? '',
+          city: m['ciudad']?.toString() ?? '',
+          state: m['estado']?.toString() ?? '',
+          postalCode: (m['codigo_postal'] as num?)?.toInt() ?? 0,
+        );
+      }
+      if (raw is String && raw.trim().isNotEmpty) {
+        try {
+          final decoded = jsonDecode(raw);
+          return _parseShippingAddress(decoded);
+        } catch (_) {
+          return AddressStruct(addressName: 'Entrega', address: raw.trim());
+        }
+      }
+    } catch (e) {
+      debugPrint('Error parseando dirección de envío: $e');
+    }
+    return null;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -49,10 +91,11 @@ class _OrderHistoryDetailsWidgetState extends State<OrderHistoryDetailsWidget>
 
     // On page load action.
     SchedulerBinding.instance.addPostFrameCallback((_) async {
-      _model.shippingAdress = functions
-          .jsonToAddressList(widget.orderRef!.shippingAddress!)
-          .firstOrNull;
-      safeSetState(() {});
+      final rawAddress = widget.orderRef?.shippingAddress;
+      if (rawAddress != null) {
+        _model.shippingAdress = _parseShippingAddress(rawAddress);
+        safeSetState(() {});
+      }
     });
 
     animationsMap.addAll({
@@ -107,6 +150,30 @@ class _OrderHistoryDetailsWidgetState extends State<OrderHistoryDetailsWidget>
 
   @override
   Widget build(BuildContext context) {
+    if (widget.orderRef == null) {
+      return Scaffold(
+        backgroundColor: FlutterFlowTheme.of(context).primaryBackground,
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.receipt_long_outlined, size: 56, color: Colors.grey),
+              const SizedBox(height: 12),
+              Text(
+                'Pedido no encontrado',
+                style: FlutterFlowTheme.of(context).titleLarge,
+              ),
+              const SizedBox(height: 16),
+              ElevatedButton(
+                onPressed: () => context.safePop(),
+                child: const Text('Volver'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     return GestureDetector(
       onTap: () {
         FocusScope.of(context).unfocus();
@@ -162,12 +229,12 @@ class _OrderHistoryDetailsWidgetState extends State<OrderHistoryDetailsWidget>
                                     focusColor: Colors.transparent,
                                     hoverColor: Colors.transparent,
                                     highlightColor: Colors.transparent,
-                                    onTap: () async {},
+                                    onTap: () => context.safePop(),
                                     child: wrapWithModel(
                                       model: _model.gradientButtonModel,
                                       updateCallback: () => safeSetState(() {}),
                                       child: GradientButtonWidget(
-                                        action: () async {},
+                                        action: () async => context.safePop(),
                                       ),
                                     ),
                                   ),

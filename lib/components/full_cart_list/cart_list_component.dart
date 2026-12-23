@@ -110,7 +110,7 @@ class _CartItem extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            '${product.nombre ?? 'Unknown'}',
+                            product.nombre ?? 'Producto',
                             style: FlutterFlowTheme.of(context).titleMedium.override(
                               fontFamily: 'Inter',
                               color: isOutOfStock ? FlutterFlowTheme.of(context).secondaryText : FlutterFlowTheme.of(context).primaryText,
@@ -132,8 +132,8 @@ class _CartItem extends StatelessWidget {
                     ),
                   ),
                 ),
-                Container( // Fixed width container for controls to keep them aligned
-                  width: 100, 
+                Container(
+                  constraints: const BoxConstraints(minWidth: 112),
                   alignment: Alignment.centerRight,
                   child: isOutOfStock
                       ? _OutOfStockAction(
@@ -164,47 +164,35 @@ class _OutOfStockAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Row(
+      mainAxisSize: MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.end,
       children: [
-        Flexible(
-          child: TextButton(
-            onPressed: () async {
-              await FavoritesService.instance.toggleFavorite(item.idProducto);
-              await CartService.instance.removeItem(item.idProducto, 0.0); // Precio no importa para remover
-              onUpdate();
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(
-                    'Movido a favoritos. Te avisaremos cuando haya stock',
-                    style: FlutterFlowTheme.of(context).bodyMedium,
-                  ),
-                  backgroundColor: FlutterFlowTheme.of(context).primary,
+        IconButton(
+          tooltip: 'Mover a Favoritos',
+          icon: Icon(Icons.favorite_outline, color: FlutterFlowTheme.of(context).primary, size: 20),
+          onPressed: () async {
+            await FavoritesService.instance.toggleFavorite(item.idProducto);
+            await CartService.instance.removeItem(item.idProducto, 0.0);
+            onUpdate();
+            if (!context.mounted) return;
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  'Movido a favoritos. Te avisaremos cuando haya stock',
+                  style: FlutterFlowTheme.of(context).bodyMedium.override(color: Colors.white),
                 ),
-              );
-            },
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                Icon(Icons.favorite, color: FlutterFlowTheme.of(context).primary, size: 18),
-                const SizedBox(width: 8),
-                Flexible(
-                  child: Text(
-                    'Mover a Favoritos',
-                    textAlign: TextAlign.end,
-                    overflow: TextOverflow.ellipsis,
-                    maxLines: 1,
-                    style: FlutterFlowTheme.of(context).bodySmall.override(
-                          fontFamily: 'Inter',
-                          color: FlutterFlowTheme.of(context).primary,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 12.0,
-                        ),
-                  ),
-                ),
-              ],
-            ),
-          ),
+                backgroundColor: FlutterFlowTheme.of(context).primary,
+              ),
+            );
+          },
+        ),
+        IconButton(
+          tooltip: 'Eliminar del carrito',
+          icon: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent, size: 20),
+          onPressed: () async {
+            await CartService.instance.removeItem(item.idProducto, 0.0);
+            onUpdate();
+          },
         ),
       ],
     );
@@ -221,34 +209,67 @@ class _QuantityControls extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bool isOutOfStock = (product.stock ?? 0) <= 0;
-    
-    return Column(
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            InkWell(
-              onTap: isOutOfStock ? null : () async {
-                if (item.cantidad > 1) {
-                  await CartService.instance.decrementItem(item.idProducto, product.precio ?? 0.0);
+        InkWell(
+          onTap: isOutOfStock
+              ? null
+              : () async {
+                  if (item.cantidad > 1) {
+                    await CartService.instance
+                        .decrementItem(item.idProducto, product.precio ?? 0.0);
+                    onUpdate();
+                  }
+                },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 8.0),
+            child: Text(
+              '-',
+              style: TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.bold,
+                color: (isOutOfStock || item.cantidad <= 1)
+                    ? Colors.grey
+                    : FlutterFlowTheme.of(context).primaryText,
+              ),
+            ),
+          ),
+        ),
+        Text('${item.cantidad}', style: FlutterFlowTheme.of(context).titleMedium),
+        InkWell(
+          onTap: isOutOfStock || item.cantidad >= (product.stock ?? 0)
+              ? null
+              : () async {
+                  await CartService.instance
+                      .addItem(item.idProducto, product.precio ?? 0.0);
                   onUpdate();
-                }
-              },
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 8.0), 
-                child: Text('-', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: isOutOfStock ? Colors.grey : FlutterFlowTheme.of(context).primaryText))),
+                },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 8.0),
+            child: Text(
+              '+',
+              style: TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.bold,
+                color: (isOutOfStock || item.cantidad >= (product.stock ?? 0))
+                    ? Colors.grey
+                    : FlutterFlowTheme.of(context).primaryText,
+              ),
             ),
-            Text('${item.cantidad}', style: FlutterFlowTheme.of(context).titleMedium),
-            InkWell(
-              onTap: isOutOfStock || item.cantidad >= (product.stock ?? 0) ? null : () async {
-                await CartService.instance.addItem(item.idProducto, product.precio ?? 0.0);
-                onUpdate();
-              },
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 8.0), 
-                child: Text('+', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: (isOutOfStock || item.cantidad >= (product.stock ?? 0)) ? Colors.grey : FlutterFlowTheme.of(context).primaryText))),
-            ),
-          ],
+          ),
+        ),
+        IconButton(
+          tooltip: 'Eliminar producto',
+          icon: const Icon(Icons.delete_outline_rounded, size: 20, color: Colors.redAccent),
+          constraints: const BoxConstraints(),
+          padding: const EdgeInsets.all(6),
+          onPressed: () async {
+            await CartService.instance
+                .removeItem(item.idProducto, product.precio ?? 0.0);
+            onUpdate();
+          },
         ),
       ],
     );

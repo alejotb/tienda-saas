@@ -237,7 +237,14 @@ class CheckoutOrderSummary extends StatelessWidget {
                                 size: 18.0,
                               ),
                               onPressed: () {
-                                print('IconButton pressed ...');
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text(
+                                      'El total final y la disponibilidad se confirman de forma segura en el servidor al completar tu compra.',
+                                    ),
+                                    duration: Duration(seconds: 4),
+                                  ),
+                                );
                               },
                             ),
                           ],
@@ -260,38 +267,46 @@ class CheckoutOrderSummary extends StatelessWidget {
                                     fontStyle: FlutterFlowTheme.of(context).displaySmall.fontStyle,
                                   ),
                             ),
-                            if (model.bcvRate != null && model.bcvRate! > 0)
-                              Text(
-                                formatNumber(total * model.bcvRate!,
-                                    formatType: FormatType.decimal,
-                                    decimalType: DecimalType.automatic,
-                                    currency: 'Bs. '),
-                                style: FlutterFlowTheme.of(context).bodyMedium.override(
-                                      fontFamily: 'Inter',
-                                      color: FlutterFlowTheme.of(context).secondaryText,
-                                      fontSize: 14.0,
+                            if (model.bcvRate != null && model.bcvRate! > 0) ...[
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    formatNumber(total * model.bcvRate!,
+                                        formatType: FormatType.decimal,
+                                        decimalType: DecimalType.automatic,
+                                        currency: 'Bs. '),
+                                    style: FlutterFlowTheme.of(context).bodyMedium.override(
+                                          fontFamily: 'Inter',
+                                          color: FlutterFlowTheme.of(context).secondaryText,
+                                          fontSize: 14.0,
+                                        ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  InkWell(
+                                    onTap: () async {
+                                      final montoBs = formatNumber(total * model.bcvRate!,
+                                          formatType: FormatType.decimal,
+                                          decimalType: DecimalType.automatic,
+                                          currency: 'Bs. ');
+                                      await Clipboard.setData(ClipboardData(text: montoBs));
+                                      if (!context.mounted) return;
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        const SnackBar(
+                                          content: Text('Monto copiado al portapapeles'),
+                                          duration: Duration(seconds: 2),
+                                        ),
+                                      );
+                                    },
+                                    child: Icon(
+                                      Icons.content_copy,
+                                      size: 14.0,
+                                      color: FlutterFlowTheme.of(context).primary,
                                     ),
+                                  ),
+                                ],
                               ),
-                              InkWell(
-                                onTap: () async {
-                                  final montoBs = formatNumber(total * model.bcvRate!,
-                                      formatType: FormatType.decimal,
-                                      decimalType: DecimalType.automatic,
-                                      currency: 'Bs. ');
-                                  await Clipboard.setData(ClipboardData(text: montoBs));
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text('Monto copiado al portapapeles'),
-                                      duration: Duration(seconds: 2),
-                                    ),
-                                  );
-                                },
-                                child: Icon(
-                                  Icons.content_copy,
-                                  size: 14.0,
-                                  color: FlutterFlowTheme.of(context).primary,
-                                ),
-                              ),
+                            ],
                           ],
                         ),
                       ],

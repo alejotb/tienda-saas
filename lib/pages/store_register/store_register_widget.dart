@@ -937,7 +937,7 @@ class _StoreRegisterWidgetState extends State<StoreRegisterWidget> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text('Modas Express', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
-                  Text('tuapp.com/modas-express', style: TextStyle(color: Colors.white70, fontSize: 10)),
+                  Text('bottekia.com/t/modas-express', style: TextStyle(color: Colors.white70, fontSize: 10)),
                 ],
               ),
               const Spacer(),
@@ -1467,7 +1467,7 @@ class _StoreRegisterWidgetState extends State<StoreRegisterWidget> {
           controller: _model.slugController,
           decoration: InputDecoration(
             labelText: 'Enlace de la Tienda (Slug / URL)',
-            prefixText: 'tuapp.com/',
+            prefixText: 'bottekia.com/t/',
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
             prefixIcon: const Icon(Icons.link_rounded, size: 20),
             contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),

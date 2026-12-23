@@ -12,20 +12,23 @@ class OrderHistoryCard extends StatelessWidget {
   const OrderHistoryCard({
     super.key,
     required this.order,
+    this.onTap,
   });
 
   final PedidosRow order;
+  final VoidCallback? onTap;
 
   Color _getStatusColor(BuildContext context) {
     switch (order.status) {
       case 'carrito': return Colors.grey;
-      case 'pendiente_pago': return Colors.orange.withOpacity(0.2);
+      case 'pendiente':
+      case 'pendiente_pago': return Colors.orange.withValues(alpha: 0.2);
       case 'confirmado': return Colors.blue;
       case 'pagado': return Colors.green;
       case 'enviado': return Colors.purple;
       case 'entregado': return Colors.purpleAccent;
       case 'cancelado': return Colors.red;
-      default: return Colors.black;
+      default: return Colors.grey;
     }
   }
 
@@ -38,9 +41,7 @@ class OrderHistoryCard extends StatelessWidget {
         focusColor: Colors.transparent,
         hoverColor: Colors.transparent,
         highlightColor: Colors.transparent,
-        onTap: () async {
-          // The navigation logic is kept in the parent for now, but could be moved here
-        },
+        onTap: onTap,
         child: Container(
           width: double.infinity,
           decoration: BoxDecoration(
@@ -71,7 +72,7 @@ class OrderHistoryCard extends StatelessWidget {
                             ? 'Apartado'
                             : (order.status == 'expirado')
                                 ? 'Expirado'
-                                : valueOrDefault<String>(order.pedidoNombre, 'Unknown'),
+                                : valueOrDefault<String>(order.pedidoNombre, 'Pedido'),
                         style: FlutterFlowTheme.of(context).headlineMedium.override(
                           font: GoogleFonts.interTight(
                             fontWeight: FlutterFlowTheme.of(context).headlineMedium.fontWeight,

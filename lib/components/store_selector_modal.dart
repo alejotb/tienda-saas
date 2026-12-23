@@ -354,7 +354,7 @@ class _StoreSelectorModalState extends State<StoreSelectorModal> {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  'app.com/${store.slug}',
+                                  'bottekia.com/t/${store.slug}',
                                   style: theme.bodySmall.override(
                                     color: theme.secondaryText,
                                     fontSize: 12,

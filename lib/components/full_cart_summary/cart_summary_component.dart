@@ -2,6 +2,8 @@ import '/flutter_flow/flutter_flow_theme.dart';
 import '/flutter_flow/flutter_flow_util.dart';
 import 'package:flutter/material.dart';
 import 'package:baul_pandora/components/whatsapp_order_modal.dart';
+import 'package:baul_pandora/services/store_theme_service.dart';
+import 'package:baul_pandora/services/whatsapp_order_service.dart';
 
 class CartSummaryComponent extends StatelessWidget {
   const CartSummaryComponent({
@@ -31,6 +33,14 @@ class CartSummaryComponent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final store = StoreThemeService.instance.currentStore;
+    final bool canUseWhatsApp = store != null &&
+        store.whatsappActivo &&
+        WhatsAppOrderService.instance.hasValidWhatsAppPhone(store.telefonoContacto);
+    final bool allowsApartados = store?.permiteApartados == true;
+    final String shippingBanner =
+        store?.reglasEnvio['mensaje_envio_gratis']?.toString().trim() ?? '';
+
     return Container(
       width: double.infinity,
       constraints: const BoxConstraints(maxWidth: 430.0),
@@ -53,7 +63,7 @@ class CartSummaryComponent extends StatelessWidget {
                   style: FlutterFlowTheme.of(context).labelMedium),
             ),
             Divider(height: 32.0, thickness: 2.0, color: FlutterFlowTheme.of(context).alternate),
-            
+
             if (items.isEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 20),
@@ -66,18 +76,17 @@ class CartSummaryComponent extends StatelessWidget {
               )
             else
               ...items.map((item) => _buildProductRow(context, item)),
-            
+
             const Divider(height: 24),
             _buildRow(context, 'Subtotal', subtotal, isTotal: false),
-            
+
             if (totalPagado > 0)
               _buildRow(context, 'Saldo de Apartados', totalPagado, isTotal: false),
-            
+
             const Divider(),
-            
+
             _buildRow(context, 'Total', total, isTotal: true),
 
-            // Aviso de envío gratis
             if (bcvRate > 0 && items.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 4.0),
@@ -102,41 +111,42 @@ class CartSummaryComponent extends StatelessWidget {
                   ],
                 ),
               ),
-            
-            // Aviso de envío gratis (Movido debajo del total en Bs.)
-            Padding(
-              padding: const EdgeInsets.only(top: 8.0),
-              child: Container(
-                padding: const EdgeInsets.all(8.0),
-                decoration: BoxDecoration(
-                  color: FlutterFlowTheme.of(context).secondary.withOpacity(0.1),
-                  borderRadius: BorderRadius.circular(8.0),
-                ),
-                child: Row(
-                  children: [
-                    Icon(Icons.local_shipping, size: 16, color: FlutterFlowTheme.of(context).secondary),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Envío gratis por MRW a partir de 6 productos',
-                        style: FlutterFlowTheme.of(context).bodySmall.override(
-                              fontFamily: 'Inter',
-                              color: FlutterFlowTheme.of(context).secondary,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w500,
-                            ),
+
+            // Aviso dinámico de envío gratis (solo si la tienda lo configuró)
+            if (shippingBanner.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 8.0),
+                child: Container(
+                  padding: const EdgeInsets.all(8.0),
+                  decoration: BoxDecoration(
+                    color: FlutterFlowTheme.of(context).secondary.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(8.0),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.local_shipping, size: 16, color: FlutterFlowTheme.of(context).secondary),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          shippingBanner,
+                          style: FlutterFlowTheme.of(context).bodySmall.override(
+                                fontFamily: 'Inter',
+                                color: FlutterFlowTheme.of(context).secondary,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                              ),
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-            ),
-            
-            if (onApartar != null || onComprar != null || items.isNotEmpty) ...[
+
+            if (onApartar != null || onComprar != null || (canUseWhatsApp && items.isNotEmpty)) ...[
               const SizedBox(height: 20),
 
-              // Botón Pedir por WhatsApp
-              if (items.isNotEmpty)
+              // Botón Pedir por WhatsApp (solo si la tienda tiene WhatsApp activo y teléfono válido)
+              if (canUseWhatsApp && items.isNotEmpty) ...[
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton.icon(
@@ -166,12 +176,12 @@ class CartSummaryComponent extends StatelessWidget {
                     },
                   ),
                 ),
-
-              const SizedBox(height: 12),
+                const SizedBox(height: 12),
+              ],
 
               Row(
                 children: [
-                  if (onApartar != null) ...[
+                  if (allowsApartados && onApartar != null) ...[
                     Expanded(
                       child: ElevatedButton(
                         style: ElevatedButton.styleFrom(

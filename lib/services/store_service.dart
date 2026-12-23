@@ -679,4 +679,205 @@ class StoreService {
       return false;
     }
   }
+
+  /// Construye la URL pública oficial de una tienda (dominio propio si está activo o https://bottekia.com/t/<slug>)
+  static String buildPublicStoreUrl(String slug, {String? customDomain}) {
+    final cleanDomain = customDomain
+        ?.trim()
+        .toLowerCase()
+        .replaceAll(RegExp(r'^https?://'), '')
+        .replaceAll(RegExp(r'/+$'), '');
+    if (cleanDomain != null && cleanDomain.isNotEmpty) {
+      return 'https://$cleanDomain';
+    }
+    return 'https://bottekia.com/t/${slug.trim().toLowerCase()}';
+  }
+
+  /// Construye la URL pública compartible de un producto específico
+  static String buildPublicProductUrl(
+    String slug,
+    String productId, {
+    String? customDomain,
+  }) {
+    final cleanSlug = slug.trim().toLowerCase();
+    final cleanDomain = customDomain
+        ?.trim()
+        .toLowerCase()
+        .replaceAll(RegExp(r'^https?://'), '')
+        .replaceAll(RegExp(r'/+$'), '');
+    if (cleanDomain != null && cleanDomain.isNotEmpty) {
+      return 'https://$cleanDomain/t/$cleanSlug/p/$productId';
+    }
+    return 'https://bottekia.com/t/$cleanSlug/p/$productId';
+  }
+
+  /// Determina si un host corresponde a un dominio personalizado de tienda (y no a la plataforma Bottekia ni local)
+  static bool isCustomStoreHost(String host) {
+    final normalized = host.trim().toLowerCase().replaceAll(RegExp(r'^www\.'), '');
+    if (normalized.isEmpty) return false;
+    const platformHosts = {
+      'bottekia.com',
+      'tiendas.bottekia.com',
+      'localhost',
+      '127.0.0.1',
+      '0.0.0.0',
+    };
+    if (platformHosts.contains(normalized)) return false;
+    if (normalized.endsWith('.bottekia.com')) return false;
+    // Descartar IPs literales (IPv4)
+    if (RegExp(r'^\d{1,3}(\.\d{1,3}){3}$').hasMatch(normalized)) return false;
+    return normalized.contains('.');
+  }
+
+  /// Obtiene los métodos de pago privados/configurados por la tienda desde `tienda_metodos_pago`
+  Future<List<StorePaymentMethod>> getStorePaymentMethods(
+    String storeId, {
+    bool onlyActive = true,
+  }) async {
+    if (storeId.trim().isEmpty) return [];
+    try {
+      var query = SupaFlow.client
+          .from('tienda_metodos_pago')
+          .select()
+          .eq('tienda_id', storeId);
+      if (onlyActive) {
+        query = query.eq('activo', true);
+      }
+      final res = await query.order('created_at', ascending: true);
+      return (res as List)
+          .map((e) => StorePaymentMethod.fromMap(Map<String, dynamic>.from(e as Map)))
+          .toList();
+    } catch (e) {
+      debugPrint('Error obteniendo métodos de pago de tienda $storeId: $e');
+      return [];
+    }
+  }
+
+  /// Crea o actualiza un método de pago de la tienda (RLS: solo dueño y admins)
+  Future<bool> saveStorePaymentMethod(StorePaymentMethod method) async {
+    try {
+      final payload = method.toMap();
+      if (method.id.isNotEmpty) {
+        await SupaFlow.client
+            .from('tienda_metodos_pago')
+            .update(payload)
+            .eq('id', method.id)
+            .eq('tienda_id', method.tiendaId);
+      } else {
+        await SupaFlow.client.from('tienda_metodos_pago').insert(payload);
+      }
+      return true;
+    } catch (e) {
+      debugPrint('Error guardando método de pago de tienda: $e');
+      return false;
+    }
+  }
+
+  /// Elimina un método de pago de la tienda
+  Future<bool> deleteStorePaymentMethod(String methodId, String storeId) async {
+    try {
+      await SupaFlow.client
+          .from('tienda_metodos_pago')
+          .delete()
+          .eq('id', methodId)
+          .eq('tienda_id', storeId);
+      return true;
+    } catch (e) {
+      debugPrint('Error eliminando método de pago de tienda: $e');
+      return false;
+    }
+  }
+}
+
+/// Método de pago configurado por cada tienda (`public.tienda_metodos_pago`)
+class StorePaymentMethod {
+  final String id;
+  final String tiendaId;
+  final String tipo; // pago_movil, transferencia, zelle, binance, paypal, zinli, efectivo, otro
+  final String etiqueta;
+  final String? titular;
+  final String? cedulaRif;
+  final String? banco;
+  final String? telefono;
+  final String? correoWallet;
+  final String? numeroCuenta;
+  final String? instrucciones;
+  final bool visiblePublicamente;
+  final bool activo;
+
+  const StorePaymentMethod({
+    this.id = '',
+    required this.tiendaId,
+    required this.tipo,
+    required this.etiqueta,
+    this.titular,
+    this.cedulaRif,
+    this.banco,
+    this.telefono,
+    this.correoWallet,
+    this.numeroCuenta,
+    this.instrucciones,
+    this.visiblePublicamente = true,
+    this.activo = true,
+  });
+
+  factory StorePaymentMethod.fromMap(Map<String, dynamic> map) {
+    return StorePaymentMethod(
+      id: map['id']?.toString() ?? '',
+      tiendaId: map['tienda_id']?.toString() ?? '',
+      tipo: map['tipo']?.toString() ?? 'otro',
+      etiqueta: map['etiqueta']?.toString() ?? 'Método de pago',
+      titular: map['titular']?.toString(),
+      cedulaRif: map['cedula_rif']?.toString(),
+      banco: map['banco']?.toString(),
+      telefono: map['telefono']?.toString(),
+      correoWallet: map['correo_wallet']?.toString(),
+      numeroCuenta: map['numero_cuenta']?.toString(),
+      instrucciones: map['instrucciones']?.toString(),
+      visiblePublicamente: map['visible_publicamente'] != false,
+      activo: map['activo'] != false,
+    );
+  }
+
+  Map<String, dynamic> toMap() => {
+        'tienda_id': tiendaId,
+        'tipo': tipo,
+        'etiqueta': etiqueta,
+        'titular': titular,
+        'cedula_rif': cedulaRif,
+        'banco': banco,
+        'telefono': telefono,
+        'correo_wallet': correoWallet,
+        'numero_cuenta': numeroCuenta,
+        'instrucciones': instrucciones,
+        'visible_publicamente': visiblePublicamente,
+        'activo': activo,
+      };
+
+  /// Normaliza nombres de tipo de pago entre UI, IA y BD (`pago_movil`, `paypal`, `binance`, etc.)
+  static String normalizePaymentType(String? raw) {
+    final s = (raw ?? '')
+        .toLowerCase()
+        .replaceAll('ó', 'o')
+        .replaceAll('í', 'i')
+        .replaceAll('á', 'a')
+        .replaceAll('é', 'e')
+        .replaceAll('ú', 'u')
+        .replaceAll(RegExp(r'[^a-z0-9]'), '');
+    if (s.contains('pagomovil') || s == 'movil') return 'pago_movil';
+    if (s.contains('transferencia')) return 'transferencia';
+    if (s.contains('binance')) return 'binance';
+    if (s.contains('paypal')) return 'paypal';
+    if (s.contains('zelle')) return 'zelle';
+    if (s.contains('zinli')) return 'zinli';
+    if (s.contains('efectivo') || s.contains('divisa')) return 'efectivo';
+    return s;
+  }
+
+  bool matchesPaymentType(String? uiPaymentType) {
+    final target = normalizePaymentType(uiPaymentType);
+    if (target.isEmpty) return false;
+    return normalizePaymentType(tipo) == target ||
+        normalizePaymentType(etiqueta).contains(target);
+  }
 }

@@ -166,15 +166,24 @@ class _TarjetaProductoWidgetState extends State<TarjetaProductoWidget>
         hoverColor: Colors.transparent,
         highlightColor: Colors.transparent,
         onTap: () async {
-          context.pushNamed(
-            ProductDetailsWidget.routeName,
-            queryParameters: {
-              'productRef': serializeParam(
-                widget.productoRow,
-                ParamType.SupabaseRow,
-              ),
-            }.withoutNulls,
-          );
+          final slug = FFAppState().activeStoreSlug;
+          final product = widget.productoRow;
+          if (slug.isNotEmpty && product != null) {
+            context.pushNamed(
+              StorefrontResolverPage.productRouteName,
+              pathParameters: {'slug': slug, 'productId': product.id},
+            );
+          } else {
+            context.pushNamed(
+              ProductDetailsWidget.routeName,
+              queryParameters: {
+                'productRef': serializeParam(
+                  product,
+                  ParamType.SupabaseRow,
+                ),
+              }.withoutNulls,
+            );
+          }
         },
         child: Container(
           width: double.infinity,

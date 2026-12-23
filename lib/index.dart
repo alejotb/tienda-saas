@@ -28,9 +28,10 @@ export 'package:baul_pandora/pages/main_order_history/main_order_history_widget.
 export 'package:baul_pandora/pages/main_profile/main_profile_widget.dart' show MainProfileWidget;
 export 'package:baul_pandora/pages/administracion/administracion_widget.dart'
     show AdministracionWidget;
-export 'package:baul_pandora/pages/inventario/inventario_widget.dart' show InventarioWidget;
-export 'package:baul_pandora/pages/product_edit/product_edit_widget.dart' show ProductEditWidget;
-export 'package:baul_pandora/pages/categorias/categorias_widget.dart' show CategoriasWidget;
+export 'package:baul_pandora/pages/landing/landing_page_widget.dart'
+    show LandingPageWidget;
+export 'package:baul_pandora/pages/storefront/storefront_resolver_page.dart'
+    show StorefrontResolverPage;
 export 'package:baul_pandora/components/top_nav/top_nav_model.dart' show TopNavModel;
 export 'package:baul_pandora/pages/search_results/search_results_widget.dart' show SearchResultsWidget;
 export 'package:baul_pandora/pages/administracion/admin_pagos_page.dart' show AdminPagosPage;

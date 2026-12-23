@@ -9,6 +9,7 @@ import 'package:baul_pandora/services/cart_service.dart';
 import 'package:provider/provider.dart';
 import 'package:baul_pandora/app_state.dart';
 import 'package:baul_pandora/pages/product_details/product_details_widget.dart';
+import 'package:baul_pandora/pages/storefront/storefront_resolver_page.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 
 class RelatedProductsComponent extends StatefulWidget {
@@ -53,12 +54,20 @@ class _RelatedProductsComponentState extends State<RelatedProductsComponent> {
                 hoverColor: Colors.transparent,
                 highlightColor: Colors.transparent,
                 onTap: () {
-                  context.pushNamed(
-                    ProductDetailsWidget.routeName,
-                    queryParameters: {
-                      'productRef': serializeParam(product, ParamType.SupabaseRow),
-                    }.withoutNulls,
-                  );
+                  final slug = FFAppState().activeStoreSlug;
+                  if (slug.isNotEmpty) {
+                    context.pushNamed(
+                      StorefrontResolverPage.productRouteName,
+                      pathParameters: {'slug': slug, 'productId': product.id},
+                    );
+                  } else {
+                    context.pushNamed(
+                      ProductDetailsWidget.routeName,
+                      queryParameters: {
+                        'productRef': serializeParam(product, ParamType.SupabaseRow),
+                      }.withoutNulls,
+                    );
+                  }
                 },
                 child: Container(
                   width: 160.0, // Ancho reducido para que se vean 2.5

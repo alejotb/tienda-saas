@@ -87,7 +87,7 @@ class _WhatsAppConnectionModalState extends State<WhatsAppConnectionModal> {
 
     final cleanPhone = WhatsAppOrderService.instance.cleanPhoneNumber(phone);
     final storeName = _currentStore?.nombre ?? 'Mi Tienda';
-    final testMsg = '👋 ¡Hola! Mensaje de prueba de conexión de WhatsApp para *$storeName* en Baúl de Pandora.';
+    final testMsg = '👋 ¡Hola! Mensaje de prueba de conexión de WhatsApp para *$storeName* en Bottekia.';
     final encoded = Uri.encodeComponent(testMsg);
     final url = Uri.parse('https://wa.me/$cleanPhone?text=$encoded');
 

@@ -11,7 +11,9 @@ import 'package:baul_pandora/flutter_flow/flutter_flow_util.dart';
 import 'components/featured_categories_widget.dart';
 import 'components/product_list_area.dart';
 import 'package:baul_pandora/components/barcode_scanner_modal.dart' as baul_pandora;
+import 'package:baul_pandora/pages/product_details/product_details_widget.dart';
 import 'package:baul_pandora/pages/search_results/components/search_sidebar_filters.dart';
+import 'package:baul_pandora/pages/storefront/storefront_resolver_page.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:baul_pandora/services/ai/ai_product_service.dart';
@@ -211,15 +213,26 @@ class _MainHomePageWidgetState extends State<MainHomePageWidget> {
                                           },
                                           );
                                           if (products.isNotEmpty && context.mounted) {
-                                            context.pushNamed(
-                                              'productDetails',
-                                              queryParameters: {
-                                                'productRow': serializeParam(
-                                                  products.first,
-                                                  ParamType.SupabaseRow,
-                                                ),
-                                              }.withoutNulls,
-                                            );
+                                            final slug = FFAppState().activeStoreSlug;
+                                            if (slug.isNotEmpty) {
+                                              context.pushNamed(
+                                                StorefrontResolverPage.productRouteName,
+                                                pathParameters: {
+                                                  'slug': slug,
+                                                  'productId': products.first.id,
+                                                },
+                                              );
+                                            } else {
+                                              context.pushNamed(
+                                                ProductDetailsWidget.routeName,
+                                                queryParameters: {
+                                                  'productRef': serializeParam(
+                                                    products.first,
+                                                    ParamType.SupabaseRow,
+                                                  ),
+                                                }.withoutNulls,
+                                              );
+                                            }
                                           } else if (context.mounted) {
                                             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Producto no encontrado')));
                                           }

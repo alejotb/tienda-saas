@@ -4,6 +4,8 @@ import 'package:baul_pandora/auth/supabase_auth/auth_util.dart';
 import 'package:baul_pandora/flutter_flow/flutter_flow_theme.dart';
 import 'package:baul_pandora/components/empty_orders/empty_orders_widget.dart';
 import 'package:baul_pandora/flutter_flow/flutter_flow_util.dart';
+import 'package:baul_pandora/pages/login_page/login_page_widget.dart';
+import 'package:baul_pandora/pages/order_history_details/order_history_details_widget.dart';
 import 'order_history_card.dart';
 import '../main_order_history_model.dart';
 
@@ -17,8 +19,6 @@ class OrderHistoryList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // We only show orders for the current user.
-    // If user is not logged in, we show the guest message.
     if (!loggedIn) {
       return Center(
         child: Padding(
@@ -36,7 +36,7 @@ class OrderHistoryList extends StatelessWidget {
               const SizedBox(height: 24),
               ElevatedButton(
                 onPressed: () {
-                  context.pushNamed('login');
+                  context.pushNamed(LoginPageWidget.routeName);
                 },
                 child: const Text('Iniciar Sesión / Registrarse'),
               ),
@@ -49,14 +49,28 @@ class OrderHistoryList extends StatelessWidget {
     return FutureBuilder<List<PedidosRow>>(
       future: PedidosTable().queryRows(
         queryFn: (q) => q
-            .eq('user_id', currentUserUid)
-            .neq('status', 'carrito'),
+            .eq('cliente_id', currentUserUid)
+            .neq('status', 'carrito')
+            .order('created_at', ascending: false),
       ),
       builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(
+                'No pudimos cargar tu historial de pedidos. Intenta nuevamente.',
+                textAlign: TextAlign.center,
+                style: FlutterFlowTheme.of(context).bodyMedium,
+              ),
+            ),
+          );
+        }
         if (!snapshot.hasData) {
           return Center(
             child: SizedBox(
-              width: 50.0, height: 50.0,
+              width: 50.0,
+              height: 50.0,
               child: CircularProgressIndicator(
                 valueColor: AlwaysStoppedAnimation<Color>(FlutterFlowTheme.of(context).primary),
               ),
@@ -65,8 +79,7 @@ class OrderHistoryList extends StatelessWidget {
         }
 
         final orders = snapshot.data!;
-        
-        // Apply local filters from model
+
         final filteredOrders = orders.where((order) {
           if (model.filtro.isEmpty) return true;
           return model.filtro.contains(order.status);
@@ -75,7 +88,8 @@ class OrderHistoryList extends StatelessWidget {
         if (filteredOrders.isEmpty) {
           return const Center(
             child: SizedBox(
-              width: 300.0, height: 350.0,
+              width: 300.0,
+              height: 350.0,
               child: EmptyOrdersWidget(),
             ),
           );
@@ -89,16 +103,16 @@ class OrderHistoryList extends StatelessWidget {
           itemCount: filteredOrders.length,
           itemBuilder: (context, index) {
             final order = filteredOrders[index];
-            return GestureDetector(
+            return OrderHistoryCard(
+              order: order,
               onTap: () {
                 context.pushNamed(
-                  'OrderHistoryDetailsWidget',
+                  OrderHistoryDetailsWidget.routeName,
                   queryParameters: {
                     'orderRef': serializeParam(order, ParamType.SupabaseRow),
                   }.withoutNulls,
                 );
               },
-              child: OrderHistoryCard(order: order),
             );
           },
         );
