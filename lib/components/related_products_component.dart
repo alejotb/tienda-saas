@@ -10,7 +10,7 @@ import 'package:provider/provider.dart';
 import 'package:baul_pandora/app_state.dart';
 import 'package:baul_pandora/pages/product_details/product_details_widget.dart';
 import 'package:baul_pandora/pages/storefront/storefront_resolver_page.dart';
-import 'package:cached_network_image/cached_network_image.dart';
+import 'package:baul_pandora/components/cached_product_image.dart';
 
 class RelatedProductsComponent extends StatefulWidget {
   final List<ProductosRow> relatedProducts;
@@ -96,14 +96,13 @@ class _RelatedProductsComponentState extends State<RelatedProductsComponent> {
                           ),
                           child: ClipRRect(
                             borderRadius: const BorderRadius.vertical(top: Radius.circular(15.0)),
-                            child: product.imagePath?.isNotEmpty == true
-                                ? CachedNetworkImage(
-                                    imageUrl: product.imagePath!.first,
-                                    fit: BoxFit.cover,
-                                    width: double.infinity,
-                                    height: double.infinity,
-                                  )
-                                : Container(),
+                            child: BottekiaNetworkImage(
+                              imageUrl: product.imagePath?.firstOrNull,
+                              fit: BoxFit.cover,
+                              width: double.infinity,
+                              height: double.infinity,
+                              memCacheWidth: 450,
+                            ),
                           ),
                         ),
                       ),

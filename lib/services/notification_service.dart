@@ -7,30 +7,104 @@ class NotificationService {
   static final NotificationService instance = NotificationService._internal();
   NotificationService._internal();
 
+  /// Contador reactivo único de notificaciones no leídas para el usuario activo.
+  /// Evita abrir múltiples streams Realtime sin filtro por cada rebuild de UI.
+  final ValueNotifier<int> unreadCountNotifier = ValueNotifier<int>(0);
+
+  StreamSubscription<List<Map<String, dynamic>>>? _unreadSub;
+  String? _listeningUserId;
+
+  String? get listeningUserId => _listeningUserId;
+
+  /// Sincroniza el listener Realtime único con el usuario autenticado actual.
+  /// Si [userId] es nulo o vacío, cierra la suscripción inmediatamente.
+  void syncForUser(String? userId) {
+    final trimmed = userId?.trim() ?? '';
+    if (trimmed.isEmpty) {
+      stopListening();
+      return;
+    }
+    if (_listeningUserId == trimmed && _unreadSub != null) {
+      return;
+    }
+    startListening(trimmed);
+  }
+
+  /// Abre una única suscripción Realtime filtrada en servidor por `user_id`.
+  void startListening(String userId) {
+    final trimmed = userId.trim();
+    if (trimmed.isEmpty) {
+      stopListening();
+      return;
+    }
+    stopListening();
+    if (!SupaFlow.isConfigured) {
+      return;
+    }
+    _listeningUserId = trimmed;
+    try {
+      _unreadSub = SupaFlow.client
+          .from('notificaciones_usuario')
+          .stream(primaryKey: ['id'])
+          .eq('user_id', trimmed)
+          .listen(
+            (event) {
+              unreadCountNotifier.value =
+                  event.where((n) => n['leido'] == false).length;
+            },
+            onError: (Object e) {
+              debugPrint('Nota: Stream de notificaciones no disponible: $e');
+            },
+          );
+    } catch (e) {
+      debugPrint('Nota: Error iniciando stream de notificaciones: $e');
+      _listeningUserId = null;
+    }
+  }
+
+  /// Cancela la suscripción Realtime activa y reinicia el contador.
+  void stopListening() {
+    _unreadSub?.cancel();
+    _unreadSub = null;
+    _listeningUserId = null;
+    unreadCountNotifier.value = 0;
+  }
+
   /// Envía una notificación creando el registro en ambas tablas.
-  Future<void> send(List<String> userIds, String title, String message, {String type = 'sistema', String? link, Map<String, dynamic>? metadata}) async {
+  Future<void> send(List<String> userIds, String title, String message,
+      {String type = 'sistema',
+      String? link,
+      Map<String, dynamic>? metadata}) async {
     try {
       // 1. Insertar en notificaciones_base
-      final baseResponse = await SupaFlow.client.from('notificaciones_base').insert({
-        'titulo': title,
-        'mensaje': message,
-        'tipo': type,
-        'link': link,
-        'metadata_accion': metadata,
-      }).select('id').single();
+      final baseResponse = await SupaFlow.client
+          .from('notificaciones_base')
+          .insert({
+            'titulo': title,
+            'mensaje': message,
+            'tipo': type,
+            'link': link,
+            'metadata_accion': metadata,
+          })
+          .select('id')
+          .single();
 
       final notificationId = baseResponse['id'];
 
       // 2. Insertar en notificaciones_usuario para cada usuario
-      final List<Map<String, dynamic>> userNotifications = userIds.map((userId) => {
-        'notification_id': notificationId,
-        'user_id': userId,
-        'leido': false,
-      }).toList();
+      final List<Map<String, dynamic>> userNotifications = userIds
+          .map((userId) => {
+                'notification_id': notificationId,
+                'user_id': userId,
+                'leido': false,
+              })
+          .toList();
 
-      await SupaFlow.client.from('notificaciones_usuario').insert(userNotifications);
+      await SupaFlow.client
+          .from('notificaciones_usuario')
+          .insert(userNotifications);
     } catch (e) {
-      print('Error sending notification: $e');
+      debugPrint('Error sending notification: $e');
     }
   }
 
@@ -40,39 +114,49 @@ class NotificationService {
     try {
       final response = await SupaFlow.client
           .from('notificaciones_usuario')
-          .select('*, notificaciones_base!inner(*)')
+          .select('id, leido, fecha_creacion, notificaciones_base!inner(*)')
           .eq('user_id', currentUserUid)
           .eq('leido', false)
-          .order('fecha_creacion', ascending: false);
-      
+          .order('fecha_creacion', ascending: false)
+          .limit(50);
+
       return (response as List<dynamic>).map((n) {
         final map = n as Map<String, dynamic>;
         final base = map['notificaciones_base'] as Map<String, dynamic>;
-        return <String, dynamic>{ ...base, 'leido': map['leido'], 'rel_id': map['id'] };
+        return <String, dynamic>{
+          ...base,
+          'leido': map['leido'],
+          'rel_id': map['id']
+        };
       }).toList();
     } catch (e) {
-      print('Error fetching unread notifications: $e');
+      debugPrint('Error fetching unread notifications: $e');
       return [];
     }
   }
 
-  /// Fetches all notifications for the current user.
+  /// Fetches recent notifications for the current user (paginated cap = 50).
   Future<List<Map<String, dynamic>>> getAllNotifications() async {
     if (!loggedIn) return [];
     try {
       final response = await SupaFlow.client
           .from('notificaciones_usuario')
-          .select('*, notificaciones_base!inner(*)')
+          .select('id, leido, fecha_creacion, notificaciones_base!inner(*)')
           .eq('user_id', currentUserUid)
-          .order('fecha_creacion', ascending: false);
-      
+          .order('fecha_creacion', ascending: false)
+          .limit(50);
+
       return (response as List<dynamic>).map((n) {
         final map = n as Map<String, dynamic>;
         final base = map['notificaciones_base'] as Map<String, dynamic>;
-        return <String, dynamic>{ ...base, 'leido': map['leido'], 'rel_id': map['id'] };
+        return <String, dynamic>{
+          ...base,
+          'leido': map['leido'],
+          'rel_id': map['id']
+        };
       }).toList();
     } catch (e) {
-      print('Error fetching all notifications: $e');
+      debugPrint('Error fetching all notifications: $e');
       return [];
     }
   }
@@ -82,10 +166,17 @@ class NotificationService {
     try {
       await SupaFlow.client
           .from('notificaciones_usuario')
-          .update({'leido': true, 'fecha_lectura': DateTime.now().toIso8601String()})
-          .eq('id', relId);
+          .update({
+            'leido': true,
+            'fecha_lectura': DateTime.now().toIso8601String()
+          })
+          .eq('id', relId)
+          .eq('user_id', currentUserUid);
+      if (unreadCountNotifier.value > 0) {
+        unreadCountNotifier.value = unreadCountNotifier.value - 1;
+      }
     } catch (e) {
-      print('Error marking notification as read: $e');
+      debugPrint('Error marking notification as read: $e');
     }
   }
 
@@ -95,22 +186,30 @@ class NotificationService {
     try {
       await SupaFlow.client
           .from('notificaciones_usuario')
-          .update({'leido': true, 'fecha_lectura': DateTime.now().toIso8601String()})
+          .update({
+            'leido': true,
+            'fecha_lectura': DateTime.now().toIso8601String()
+          })
           .eq('user_id', currentUserUid)
           .eq('leido', false);
+      unreadCountNotifier.value = 0;
     } catch (e) {
-      print('Error marking all as read: $e');
+      debugPrint('Error marking all as read: $e');
     }
   }
 
-  /// Returns a stream of unread notification count for the current user.
+  /// Returns a server-filtered stream of unread notification count for the current user.
+  /// Prefer listening to [unreadCountNotifier] to avoid opening duplicate streams on rebuild.
   Stream<int> getUnreadCountStream() {
-    if (!loggedIn) return Stream.value(0);
+    if (!loggedIn || currentUserUid.isEmpty || !SupaFlow.isConfigured) {
+      return Stream.value(0);
+    }
     try {
       return SupaFlow.client
           .from('notificaciones_usuario')
           .stream(primaryKey: ['id'])
-          .map((event) => event.where((n) => n['user_id'] == currentUserUid && n['leido'] == false).length)
+          .eq('user_id', currentUserUid)
+          .map((event) => event.where((n) => n['leido'] == false).length)
           .handleError((e) {
             debugPrint('Nota: Stream de notificaciones no disponible: $e');
             return 0;

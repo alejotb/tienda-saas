@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:baul_pandora/components/cached_product_image.dart';
 import 'package:baul_pandora/flutter_flow/flutter_flow_theme.dart';
 import 'package:baul_pandora/flutter_flow/flutter_flow_util.dart';
 import 'package:baul_pandora/services/store_theme_service.dart';
@@ -105,10 +106,12 @@ class _MainLogoWidgetState extends State<MainLogoWidget> {
             ),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(6.0),
-              child: Image.network(
-                store.logoUrl!,
+              child: BottekiaNetworkImage(
+                imageUrl: store.logoUrl?.toString(),
                 fit: BoxFit.contain,
-                errorBuilder: (_, __, ___) => _buildStoreFallbackText(theme, primaryColor, store.nombre),
+                memCacheWidth: 280,
+                errorWidget: (_, __, ___) =>
+                    _buildStoreFallbackText(theme, primaryColor, store.nombre),
               ),
             ),
           ),

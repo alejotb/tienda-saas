@@ -1,10 +1,8 @@
 import 'package:baul_pandora/auth/supabase_auth/auth_util.dart';
-import 'package:baul_pandora/backend/supabase/supabase.dart';
-import 'package:cached_network_image/cached_network_image.dart';
+import 'package:baul_pandora/components/cached_product_image.dart';
 import 'package:baul_pandora/flutter_flow/flutter_flow_theme.dart';
 import 'package:baul_pandora/flutter_flow/flutter_flow_util.dart';
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import '../main_profile_model.dart';
 
 class ProfileHeaderWidget extends StatelessWidget {
@@ -29,7 +27,8 @@ class ProfileHeaderWidget extends StatelessWidget {
             children: [
               Flexible(
                 child: Padding(
-                  padding: const EdgeInsetsDirectional.fromSTEB(16.0, 0.0, 16.0, 8.0),
+                  padding: const EdgeInsetsDirectional.fromSTEB(
+                      16.0, 0.0, 16.0, 8.0),
                   child: Column(
                     mainAxisSize: MainAxisSize.max,
                     mainAxisAlignment: MainAxisAlignment.center,
@@ -37,45 +36,31 @@ class ProfileHeaderWidget extends StatelessWidget {
                     children: [
                       Padding(
                         padding: const EdgeInsets.all(2.0),
-                        child: FutureBuilder<List<UsuariosRow>>(
-                          future: UsuariosTable().queryRows(
-                            queryFn: (q) => q.eq('id', currentUserUid),
-                          ),
-                          builder: (context, snapshot) {
-                            if (!snapshot.hasData) {
-                              return Center(
-                                child: SizedBox(
-                                  width: 50.0,
-                                  height: 50.0,
-                                  child: CircularProgressIndicator(
-                                    valueColor: AlwaysStoppedAnimation<Color>(
-                                      FlutterFlowTheme.of(context).primary,
-                                    ),
-                                  ),
-                                ),
-                              );
-                            }
-                            final avatarUsuariosRowList = snapshot.data!;
-                            final avatarUsuariosRow = avatarUsuariosRowList.isNotEmpty
-                                ? avatarUsuariosRowList.first
-                                : null;
-                            
+                        child: ListenableBuilder(
+                          listenable: AppStateNotifier.instance,
+                          builder: (context, _) {
+                            final avatarUsuariosRow =
+                                AppStateNotifier.instance.currentUserRow;
+                            final photoUrl = avatarUsuariosRow?.photoPath;
+
                             return Column(
                               children: [
                                 Padding(
                                   padding: const EdgeInsets.all(2.0),
-                                  child: (avatarUsuariosRow?.photoPath != null &&
-                                          avatarUsuariosRow!.photoPath!.isNotEmpty)
+                                  child: (photoUrl != null &&
+                                          photoUrl.isNotEmpty)
                                       ? ClipRRect(
-                                          borderRadius: BorderRadius.circular(10.0),
-                                          child: CachedNetworkImage(
-                                            fadeInDuration: const Duration(milliseconds: 500),
-                                            fadeOutDuration: const Duration(milliseconds: 500),
-                                            imageUrl: avatarUsuariosRow!.photoPath!,
+                                          borderRadius:
+                                              BorderRadius.circular(10.0),
+                                          child: BottekiaNetworkImage(
+                                            imageUrl: photoUrl,
                                             width: 100.0,
                                             height: 100.0,
                                             fit: BoxFit.cover,
-                                            errorWidget: (context, url, error) => Image.asset(
+                                            memCacheWidth: 250,
+                                            errorWidget: (context, url,
+                                                    error) =>
+                                                Image.asset(
                                               'assets/images/guestUser.png',
                                               width: 100.0,
                                               height: 100.0,
@@ -87,10 +72,12 @@ class ProfileHeaderWidget extends StatelessWidget {
                                           width: 100.0,
                                           height: 100.0,
                                           decoration: BoxDecoration(
-                                            borderRadius: BorderRadius.circular(10.0),
+                                            borderRadius:
+                                                BorderRadius.circular(10.0),
                                           ),
                                           child: ClipRRect(
-                                            borderRadius: BorderRadius.circular(10.0),
+                                            borderRadius:
+                                                BorderRadius.circular(10.0),
                                             child: Image.asset(
                                               'assets/images/guestUser.png',
                                               width: 100.0,
@@ -101,12 +88,17 @@ class ProfileHeaderWidget extends StatelessWidget {
                                         ),
                                 ),
                                 Padding(
-                                  padding: const EdgeInsetsDirectional.fromSTEB(0.0, 12.0, 0.0, 0.0),
+                                  padding: const EdgeInsetsDirectional.fromSTEB(
+                                      0.0, 12.0, 0.0, 0.0),
                                   child: Text(
-                                    valueOrDefault<String>(avatarUsuariosRow?.nombre, 'Usuario'),
-                                    style: FlutterFlowTheme.of(context).displaySmall.override(
+                                    valueOrDefault<String>(
+                                        avatarUsuariosRow?.nombre, 'Usuario'),
+                                    style: FlutterFlowTheme.of(context)
+                                        .displaySmall
+                                        .override(
                                           fontFamily: 'Inter',
-                                          color: FlutterFlowTheme.of(context).primaryText,
+                                          color: FlutterFlowTheme.of(context)
+                                              .primaryText,
                                           fontSize: 24.0,
                                           letterSpacing: 0.0,
                                           fontWeight: FontWeight.bold,
@@ -115,12 +107,17 @@ class ProfileHeaderWidget extends StatelessWidget {
                                   ),
                                 ),
                                 Padding(
-                                  padding: const EdgeInsetsDirectional.fromSTEB(0.0, 4.0, 0.0, 0.0),
+                                  padding: const EdgeInsetsDirectional.fromSTEB(
+                                      0.0, 4.0, 0.0, 0.0),
                                   child: Text(
-                                    valueOrDefault<String>(currentUserEmail, 'email@ejemplo.com'),
-                                    style: FlutterFlowTheme.of(context).bodyMedium.override(
+                                    valueOrDefault<String>(
+                                        currentUserEmail, 'email@ejemplo.com'),
+                                    style: FlutterFlowTheme.of(context)
+                                        .bodyMedium
+                                        .override(
                                           fontFamily: 'Inter',
-                                          color: FlutterFlowTheme.of(context).secondaryText,
+                                          color: FlutterFlowTheme.of(context)
+                                              .secondaryText,
                                           fontSize: 14.0,
                                           letterSpacing: 0.0,
                                           fontWeight: FontWeight.normal,

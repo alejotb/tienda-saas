@@ -224,6 +224,7 @@ class _DropdownAccountWidgetState extends State<DropdownAccountWidget>
                                         width: 36.0,
                                         height: 36.0,
                                         fit: BoxFit.cover,
+                                        memCacheWidth: 200,
                                         errorWidget: (context, url, error) => Image.asset(
                                           'assets/images/guestUser.png',
                                           width: 36.0,

@@ -1,5 +1,6 @@
 import 'package:baul_pandora/backend/schema/structs/index.dart';
 import 'package:baul_pandora/backend/supabase/supabase.dart';
+import 'package:baul_pandora/components/cached_product_image.dart';
 import 'package:baul_pandora/flutter_flow/flutter_flow_theme.dart';
 import 'package:baul_pandora/flutter_flow/flutter_flow_util.dart';
 import 'package:baul_pandora/flutter_flow/flutter_flow_widgets.dart';
@@ -947,11 +948,12 @@ class _CrearCategoriasGeneralesWidgetState
                                 children: [
                                   ClipRRect(
                                     borderRadius: BorderRadius.circular(8.0),
-                                    child: Image.network(
-                                      widget.categoria!.imagePath,
+                                    child: BottekiaNetworkImage(
+                                      imageUrl: widget.categoria?.imagePath,
                                       width: 60.0,
                                       height: 60.0,
                                       fit: BoxFit.cover,
+                                      memCacheWidth: 200,
                                     ),
                                   ),
                                   Expanded(

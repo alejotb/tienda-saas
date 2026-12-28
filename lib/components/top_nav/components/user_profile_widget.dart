@@ -1,13 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:baul_pandora/auth/supabase_auth/auth_util.dart';
-import 'package:baul_pandora/backend/supabase/supabase.dart';
+import 'package:baul_pandora/components/cached_product_image.dart';
 import 'package:baul_pandora/flutter_flow/flutter_flow_theme.dart';
 import 'package:baul_pandora/flutter_flow/flutter_flow_util.dart';
 import 'package:baul_pandora/dropdowns/dropdown_account/dropdown_account_widget.dart';
 import 'package:baul_pandora/dropdowns/dropdown_account_guest/dropdown_account_guest_widget.dart';
 import 'package:aligned_tooltip/aligned_tooltip.dart';
 import 'package:aligned_dialog/aligned_dialog.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 
 class UserProfileWidget extends StatelessWidget {
   const UserProfileWidget({super.key});
@@ -23,7 +22,7 @@ class UserProfileWidget extends StatelessWidget {
             content: Padding(
               padding: const EdgeInsetsDirectional.fromSTEB(8.0, 4.0, 8.0, 4.0),
               child: Text(
-                'My Account',
+                'Mi Cuenta',
                 style: FlutterFlowTheme.of(context).labelMedium.override(
                       fontFamily: 'Inter',
                       letterSpacing: 0.0,
@@ -66,8 +65,10 @@ class UserProfileWidget extends StatelessWidget {
           context: context,
           isGlobal: false,
           avoidOverflow: true,
-          targetAnchor: const AlignmentDirectional(1.0, 1.2).resolve(Directionality.of(context)),
-          followerAnchor: const AlignmentDirectional(1.0, -1.0).resolve(Directionality.of(context)),
+          targetAnchor: const AlignmentDirectional(1.0, 1.2)
+              .resolve(Directionality.of(context)),
+          followerAnchor: const AlignmentDirectional(1.0, -1.0)
+              .resolve(Directionality.of(context)),
           builder: (dialogContext) {
             return const Material(
               color: Colors.transparent,
@@ -80,7 +81,8 @@ class UserProfileWidget extends StatelessWidget {
         width: 44.0,
         height: 44.0,
         decoration: BoxDecoration(
-          border: Border.all(color: FlutterFlowTheme.of(context).primary, width: 2.0),
+          border: Border.all(
+              color: FlutterFlowTheme.of(context).primary, width: 2.0),
           borderRadius: BorderRadius.circular(12.0),
         ),
         child: ClipRRect(
@@ -97,24 +99,11 @@ class UserProfileWidget extends StatelessWidget {
   }
 
   Widget _buildUserAvatar(BuildContext context) {
-    return FutureBuilder<List<UsuariosRow>>(
-      future: UsuariosTable().querySingleRow(
-        queryFn: (q) => q.eq('id', currentUserUid),
-      ),
-      builder: (context, snapshot) {
-        if (!snapshot.hasData) {
-          return Center(
-            child: SizedBox(
-              width: 50.0,
-              height: 50.0,
-              child: CircularProgressIndicator(
-                valueColor: AlwaysStoppedAnimation<Color>(FlutterFlowTheme.of(context).primary),
-              ),
-            ),
-          );
-        }
-        List<UsuariosRow> usuariosRowList = snapshot.data!;
-        final usuario = usuariosRowList.isNotEmpty ? usuariosRowList.first : null;
+    return ListenableBuilder(
+      listenable: AppStateNotifier.instance,
+      builder: (context, _) {
+        final usuario = AppStateNotifier.instance.currentUserRow;
+        final photoUrl = usuario?.photoPath;
 
         return Row(
           mainAxisSize: MainAxisSize.max,
@@ -129,8 +118,10 @@ class UserProfileWidget extends StatelessWidget {
                   context: context,
                   isGlobal: false,
                   avoidOverflow: true,
-                  targetAnchor: const AlignmentDirectional(1.0, 1.2).resolve(Directionality.of(context)),
-                  followerAnchor: const AlignmentDirectional(1.0, -1.0).resolve(Directionality.of(context)),
+                  targetAnchor: const AlignmentDirectional(1.0, 1.2)
+                      .resolve(Directionality.of(context)),
+                  followerAnchor: const AlignmentDirectional(1.0, -1.0)
+                      .resolve(Directionality.of(context)),
                   builder: (dialogContext) {
                     return const Material(
                       color: Colors.transparent,
@@ -143,17 +134,19 @@ class UserProfileWidget extends StatelessWidget {
                 width: 44.0,
                 height: 44.0,
                 decoration: BoxDecoration(
-                  border: Border.all(color: FlutterFlowTheme.of(context).primary, width: 2.0),
+                  border: Border.all(
+                      color: FlutterFlowTheme.of(context).primary, width: 2.0),
                   borderRadius: BorderRadius.circular(12.0),
                 ),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(10.0),
-                  child: usuario?.photoPath != null && usuario?.photoPath != ''
-                      ? CachedNetworkImage(
-                          imageUrl: usuario!.photoPath!,
+                  child: (photoUrl != null && photoUrl.isNotEmpty)
+                      ? BottekiaNetworkImage(
+                          imageUrl: photoUrl,
                           width: 44.0,
                           height: 44.0,
                           fit: BoxFit.cover,
+                          memCacheWidth: 200,
                           errorWidget: (context, url, error) => Image.asset(
                             'assets/images/guestUser.png',
                             width: 44.0,
@@ -170,16 +163,18 @@ class UserProfileWidget extends StatelessWidget {
                 ),
               ),
             ),
-            if (loggedIn && responsiveVisibility(context: context, phone: false))
+            if (loggedIn &&
+                responsiveVisibility(context: context, phone: false))
               Column(
                 mainAxisSize: MainAxisSize.max,
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Padding(
-                    padding: const EdgeInsetsDirectional.fromSTEB(12.0, 0.0, 0.0, 0.0),
+                    padding: const EdgeInsetsDirectional.fromSTEB(
+                        12.0, 0.0, 0.0, 0.0),
                     child: Text(
-                      valueOrDefault<String>(usuario?.nombre, 'Unknown'),
+                      valueOrDefault<String>(usuario?.nombre, 'Usuario'),
                       style: FlutterFlowTheme.of(context).bodyLarge.override(
                             fontFamily: 'Inter',
                             letterSpacing: 0.0,
@@ -187,7 +182,8 @@ class UserProfileWidget extends StatelessWidget {
                     ),
                   ),
                   Padding(
-                    padding: const EdgeInsetsDirectional.fromSTEB(12.0, 4.0, 0.0, 0.0),
+                    padding: const EdgeInsetsDirectional.fromSTEB(
+                        12.0, 4.0, 0.0, 0.0),
                     child: Text(
                       currentUserEmail,
                       style: FlutterFlowTheme.of(context).labelMedium.override(

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:baul_pandora/backend/supabase/storage/storage.dart';
 
@@ -5,6 +6,7 @@ import 'package:baul_pandora/flutter_flow/upload_data.dart';
 
 import 'package:image_picker/image_picker.dart';
 import 'package:baul_pandora/services/ai/ai_product_service.dart';
+import 'package:baul_pandora/components/cached_product_image.dart';
 import 'package:baul_pandora/flutter_flow/flutter_flow_theme.dart';
 import 'package:baul_pandora/flutter_flow/flutter_flow_util.dart';
 import 'package:baul_pandora/backend/supabase/supabase.dart';
@@ -29,6 +31,7 @@ class _AdminProductsViewState extends State<AdminProductsView> {
   List<CategoriasRow> _categories = [];
   bool _isLoading = true;
   bool _isSyncing = false;
+  Timer? _searchDebounce;
 
   int _currentProdPage = 1;
   int _prodPageSize = 25;
@@ -43,6 +46,12 @@ class _AdminProductsViewState extends State<AdminProductsView> {
   void initState() {
     super.initState();
     _loadInitialData();
+  }
+
+  @override
+  void dispose() {
+    _searchDebounce?.cancel();
+    super.dispose();
   }
 
   Future<void> _handleSync() async {
@@ -352,7 +361,11 @@ class _AdminProductsViewState extends State<AdminProductsView> {
                               : (photoUrl != null && photoUrl!.isNotEmpty)
                                   ? ClipRRect(
                                       borderRadius: BorderRadius.circular(12),
-                                      child: Image.network(photoUrl!, fit: BoxFit.cover),
+                                      child: BottekiaNetworkImage(
+                                        imageUrl: photoUrl,
+                                        fit: BoxFit.cover,
+                                        memCacheWidth: 400,
+                                      ),
                                     )
                                   : Column(
                                       mainAxisAlignment: MainAxisAlignment.center,
@@ -438,7 +451,10 @@ class _AdminProductsViewState extends State<AdminProductsView> {
           },
         );
       },
-    );
+    ).whenComplete(() {
+      nombreController.dispose();
+      descripcionController.dispose();
+    });
   }
 
   Future<void> _loadInitialData() async {
@@ -883,6 +899,7 @@ class _AdminProductsViewState extends State<AdminProductsView> {
           flex: 2,
           child: TextField(
             onSubmitted: (val) {
+              _searchDebounce?.cancel();
               setState(() {
                 _searchQuery = val.trim();
                 _currentProdPage = 1;
@@ -890,11 +907,16 @@ class _AdminProductsViewState extends State<AdminProductsView> {
               _loadProducts();
             },
             onChanged: (val) {
-              if (val.trim() != _searchQuery) {
-                _searchQuery = val.trim();
-                _currentProdPage = 1;
-                _loadProducts();
-              }
+              _searchDebounce?.cancel();
+              _searchDebounce = Timer(const Duration(milliseconds: 400), () {
+                if (!mounted) return;
+                final trimmed = val.trim();
+                if (trimmed != _searchQuery) {
+                  _searchQuery = trimmed;
+                  _currentProdPage = 1;
+                  _loadProducts();
+                }
+              });
             },
             decoration: InputDecoration(
               hintText: 'Buscar producto...',
@@ -1086,7 +1108,7 @@ class _AdminProductsViewState extends State<AdminProductsView> {
                         CircleAvatar(
                           backgroundColor: FlutterFlowTheme.of(context).alternate,
                           backgroundImage:
-                              firstImage.isNotEmpty ? NetworkImage(firstImage) : null,
+                              bottekiaImageProvider(firstImage, maxWidth: 120),
                           child: firstImage.isEmpty
                               ? Icon(Icons.inventory_2_outlined,
                                   size: 18,
@@ -1323,9 +1345,8 @@ class _AdminProductsViewState extends State<AdminProductsView> {
                                 CircleAvatar(
                                   radius: 20,
                                   backgroundColor: FlutterFlowTheme.of(context).alternate,
-                                  backgroundImage: (category.photoPath != null && category.photoPath!.isNotEmpty)
-                                      ? NetworkImage(category.photoPath!)
-                                      : null,
+                                  backgroundImage:
+                                      bottekiaImageProvider(category.photoPath, maxWidth: 120),
                                   child: (category.photoPath == null || category.photoPath!.isEmpty)
                                       ? Icon(Icons.image, color: FlutterFlowTheme.of(context).secondaryText, size: 20)
                                       : null,

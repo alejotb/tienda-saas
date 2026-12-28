@@ -1,9 +1,9 @@
 import 'package:baul_pandora/backend/supabase/supabase.dart';
+import 'package:baul_pandora/components/cached_product_image.dart';
 import 'package:baul_pandora/components/empty_categoria/empty_categoria_widget.dart';
 import 'package:baul_pandora/dropdowns/dropdown_categorias_destacadas/dropdown_categorias_destacadas_widget.dart';
 import 'package:baul_pandora/flutter_flow/flutter_flow_theme.dart';
 import 'package:baul_pandora/flutter_flow/flutter_flow_util.dart';
-import 'package:baul_pandora/flutter_flow/custom_functions.dart' as functions;
 import 'package:flutter/material.dart';
 import '../main_home_page_model.dart';
 
@@ -135,6 +135,10 @@ class FeaturedCategoriesWidget extends StatelessWidget {
                       itemCount: listViewCategoriasRowList.length,
                       itemBuilder: (context, listViewIndex) {
                         final cat = listViewCategoriasRowList[listViewIndex];
+                        final catBgProvider = bottekiaImageProvider(
+                          cat.photoPath,
+                          maxWidth: 300,
+                        );
 
                         return Padding(
                           padding: const EdgeInsetsDirectional.fromSTEB(0.0, 0.0, 10.0, 0.0),
@@ -157,12 +161,10 @@ class FeaturedCategoriesWidget extends StatelessWidget {
                               height: 75.0,
                               decoration: BoxDecoration(
                                 color: theme.secondaryBackground,
-                                image: cat.photoPath != null && cat.photoPath!.isNotEmpty
+                                image: catBgProvider != null
                                     ? DecorationImage(
                                         fit: BoxFit.cover,
-                                        image: NetworkImage(
-                                          functions.getProxyUrl(cat.photoPath),
-                                        ),
+                                        image: catBgProvider,
                                       )
                                     : null,
                                 borderRadius: BorderRadius.circular(10.0),

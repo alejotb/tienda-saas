@@ -1,0 +1,14 @@
+name = "bottekia-image-proxy"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+[vars]
+SUPABASE_HOST = "oxklenzljlffrlyoavag.supabase.co"
+
+# Una vez agregues el dominio bottekia.com en Cloudflare (Plan Free),
+# descomenta la siguiente ruta o configúrala en Cloudflare Dashboard:
+# Workers & Pages -> bottekia-image-proxy -> Settings -> Domains & Routes -> Add Custom Domain: img.bottekia.com
+#
+# routes = [
+#   { pattern = "img.bottekia.com", custom_domain = true }
+# ]

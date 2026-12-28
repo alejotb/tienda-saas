@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:baul_pandora/components/cached_product_image.dart';
 import 'package:baul_pandora/flutter_flow/flutter_flow_theme.dart';
 import 'package:baul_pandora/flutter_flow/flutter_flow_util.dart';
 import 'package:baul_pandora/backend/supabase/supabase.dart';
@@ -624,12 +625,13 @@ class _AdminAuditViewState extends State<AdminAuditView> {
                 ClipRRect(
                   borderRadius: BorderRadius.circular(6),
                   child: imgUrl != null && imgUrl.isNotEmpty
-                      ? Image.network(
-                          imgUrl,
+                      ? BottekiaNetworkImage(
+                          imageUrl: imgUrl,
                           width: 36,
                           height: 36,
                           fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => _prodPlaceholder(theme),
+                          memCacheWidth: 120,
+                          errorWidget: (_, __, ___) => _prodPlaceholder(theme),
                         )
                       : _prodPlaceholder(theme),
                 ),
@@ -859,12 +861,13 @@ class _AdminAuditViewState extends State<AdminAuditView> {
                   ClipRRect(
                     borderRadius: BorderRadius.circular(8),
                     child: imgUrl != null && imgUrl.isNotEmpty
-                        ? Image.network(
-                            imgUrl,
+                        ? BottekiaNetworkImage(
+                            imageUrl: imgUrl,
                             width: 44,
                             height: 44,
                             fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) => _prodPlaceholder(theme),
+                            memCacheWidth: 120,
+                            errorWidget: (_, __, ___) => _prodPlaceholder(theme),
                           )
                         : _prodPlaceholder(theme),
                   ),

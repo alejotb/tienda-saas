@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '/components/cached_product_image.dart';
 import '/flutter_flow/flutter_flow_theme.dart';
 import '/flutter_flow/flutter_flow_util.dart';
 import '/flutter_flow/upload_data.dart';
@@ -60,9 +61,9 @@ class ProductImagesSection extends StatelessWidget {
                       bucketName: 'images',
                       selectedFiles: selectedMedia,
                     );
-                    print('✅ IMÁGENES SUBIDAS A SUPABASE: $downloadUrls');
+                    debugPrint('✅ IMÁGENES SUBIDAS A SUPABASE: $downloadUrls');
                   } catch (e) {
-                    print('❌ ERROR SUBIENDO IMÁGENES: $e');
+                    debugPrint('❌ ERROR SUBIENDO IMÁGENES: $e');
                   } finally {
                     model.isDataUploadingUploadData24h1 = false;
                     
@@ -110,17 +111,14 @@ class ProductImagesSection extends StatelessWidget {
             children: [
               ClipRRect(
                 borderRadius: BorderRadius.circular(12),
-                child: Image.network(
-                  model.imagesPaths[model.indexImage],
+                child: BottekiaNetworkImage(
+                  imageUrl: model.imagesPaths[model.indexImage],
                   width: double.infinity,
                   height: 300,
                   fit: BoxFit.cover,
-                  errorBuilder: (context, error, stackTrace) => Container(
-                    width: double.infinity,
-                    height: 300,
-                    color: FlutterFlowTheme.of(context).secondaryBackground,
-                    child: const Center(child: Icon(Icons.error_outline, size: 50)),
-                  ),
+                  memCacheWidth: 800,
+                  fallbackIcon: Icons.error_outline,
+                  fallbackIconSize: 50,
                 ),
               ),
               const SizedBox(height: 16),
@@ -151,9 +149,10 @@ class ProductImagesSection extends StatelessWidget {
                               ),
                               child: ClipRRect(
                                 borderRadius: BorderRadius.circular(6),
-                                child: Image.network(
-                                  model.imagesPaths[index],
+                                child: BottekiaNetworkImage(
+                                  imageUrl: model.imagesPaths[index],
                                   fit: BoxFit.cover,
+                                  memCacheWidth: 200,
                                 ),
                               ),
                             ),

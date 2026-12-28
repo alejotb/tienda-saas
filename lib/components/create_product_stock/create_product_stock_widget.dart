@@ -1,6 +1,7 @@
 import 'package:baul_pandora/auth/supabase_auth/auth_util.dart';
 import 'package:baul_pandora/backend/schema/structs/index.dart';
 import 'package:baul_pandora/backend/supabase/supabase.dart';
+import 'package:baul_pandora/components/cached_product_image.dart';
 import 'package:baul_pandora/components/categorias_generales/categorias_generales_widget.dart';
 import 'package:baul_pandora/flutter_flow/flutter_flow_count_controller.dart';
 import 'package:baul_pandora/flutter_flow/flutter_flow_theme.dart';
@@ -262,23 +263,14 @@ class _CreateProductStockWidgetState extends State<CreateProductStockWidget> {
                                               child: ClipRRect(
                                                 borderRadius:
                                                     BorderRadius.circular(10.0),
-                                                child: Image.network(
-                                                  _model.images.elementAtOrNull(
-                                                                  _model
-                                                                      .imagesIndex!) !=
-                                                              null &&
-                                                          _model.images
-                                                                  .elementAtOrNull(
-                                                                      _model
-                                                                          .imagesIndex!) !=
-                                                              ''
-                                                      ? _model.images
-                                                          .elementAtOrNull(_model
-                                                              .imagesIndex!)!
-                                                      : '',
+                                                child: BottekiaNetworkImage(
+                                                  imageUrl: _model.images
+                                                      .elementAtOrNull(
+                                                          _model.imagesIndex!),
                                                   width: 100.0,
                                                   height: 100.0,
                                                   fit: BoxFit.cover,
+                                                  memCacheWidth: 250,
                                                 ),
                                               ),
                                             ),

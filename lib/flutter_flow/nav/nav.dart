@@ -22,6 +22,7 @@ import 'package:baul_pandora/pages/administracion/admin_inventario_page.dart';
 import 'package:baul_pandora/pages/administracion/admin_integraciones_page.dart';
 import 'package:baul_pandora/pages/administracion/admin_dashboard_page.dart';
 import 'package:baul_pandora/pages/store_register/store_register_widget.dart';
+import 'package:baul_pandora/services/notification_service.dart';
 import 'package:baul_pandora/services/store_service.dart';
 import 'package:baul_pandora/services/store_theme_service.dart';
 
@@ -171,17 +172,20 @@ class AppStateNotifier extends ChangeNotifier {
         }
 
         FFAppState().isAdmin = hasAdminAccess;
+        NotificationService.instance.syncForUser(user?.uid);
       } catch (e) {
         currentUserRow = null;
         currentStore = null;
         activePermissions = const {};
         FFAppState().isAdmin = false;
+        NotificationService.instance.stopListening();
       }
     } else {
       currentUserRow = null;
       currentStore = null;
       activePermissions = const {};
       FFAppState().isAdmin = false;
+      NotificationService.instance.stopListening();
     }
 
     // Refresh the app on auth change

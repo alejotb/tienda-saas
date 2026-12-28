@@ -3,7 +3,6 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:baul_pandora/flutter_flow/flutter_flow_theme.dart';
 import 'package:baul_pandora/flutter_flow/flutter_flow_util.dart';
 import 'package:baul_pandora/backend/supabase/database/tables/pedidos.dart';
-import 'package:baul_pandora/backend/supabase/database/tables/pedido_items.dart';
 import 'package:baul_pandora/dropdowns/dropdown_menu/dropdown_menu_widget.dart';
 import 'package:aligned_dialog/aligned_dialog.dart';
 import 'package:baul_pandora/flutter_flow/flutter_flow_icon_button.dart';
@@ -12,10 +11,12 @@ class OrderHistoryCard extends StatelessWidget {
   const OrderHistoryCard({
     super.key,
     required this.order,
+    this.itemCount,
     this.onTap,
   });
 
   final PedidosRow order;
+  final int? itemCount;
   final VoidCallback? onTap;
 
   Color _getStatusColor(BuildContext context) {
@@ -157,30 +158,19 @@ class OrderHistoryCard extends StatelessWidget {
                   children: [
                     Padding(
                       padding: const EdgeInsetsDirectional.fromSTEB(0.0, 4.0, 0.0, 8.0),
-                      child: FutureBuilder<List<PedidoItemsRow>>(
-                        future: PedidoItemsTable().queryRows(queryFn: (q) => q.eq('pedido_id', order.id)),
-                        builder: (context, snapshot) {
-                          if (!snapshot.hasData) {
-                            return SizedBox(
-                              width: 20, height: 20, 
-                              child: CircularProgressIndicator(
-                                valueColor: AlwaysStoppedAnimation<Color>(FlutterFlowTheme.of(context).primary),
-                              ),
-                            );
-                          }
-                          return Text(
-                            'Número de items: ${snapshot.data!.length}',
-                            style: FlutterFlowTheme.of(context).labelMedium.override(
-                              font: GoogleFonts.inter(
-                                fontWeight: FlutterFlowTheme.of(context).labelMedium.fontWeight,
-                                fontStyle: FlutterFlowTheme.of(context).labelMedium.fontStyle,
-                              ),
-                              letterSpacing: 0.0,
-                              fontWeight: FlutterFlowTheme.of(context).labelMedium.fontWeight,
-                              fontStyle: FlutterFlowTheme.of(context).labelMedium.fontStyle,
-                            ),
-                          );
-                        },
+                      child: Text(
+                        itemCount != null
+                            ? 'Número de items: $itemCount'
+                            : 'Ver detalle del pedido',
+                        style: FlutterFlowTheme.of(context).labelMedium.override(
+                          font: GoogleFonts.inter(
+                            fontWeight: FlutterFlowTheme.of(context).labelMedium.fontWeight,
+                            fontStyle: FlutterFlowTheme.of(context).labelMedium.fontStyle,
+                          ),
+                          letterSpacing: 0.0,
+                          fontWeight: FlutterFlowTheme.of(context).labelMedium.fontWeight,
+                          fontStyle: FlutterFlowTheme.of(context).labelMedium.fontStyle,
+                        ),
                       ),
                     ),
                     Container(
@@ -189,8 +179,8 @@ class OrderHistoryCard extends StatelessWidget {
                         color: _getStatusColor(context),
                         borderRadius: BorderRadius.circular(8.0),
                         border: Border.all(
-                          color: (order.status == 'pendiente_pago') 
-                              ? FlutterFlowTheme.of(context).tertiary 
+                          color: (order.status == 'pendiente_pago')
+                              ? FlutterFlowTheme.of(context).tertiary
                               : (order.status == 'confirmado' ? FlutterFlowTheme.of(context).secondary : FlutterFlowTheme.of(context).primary),
                           width: 2.0,
                         ),
@@ -199,7 +189,7 @@ class OrderHistoryCard extends StatelessWidget {
                       child: Padding(
                         padding: const EdgeInsetsDirectional.fromSTEB(16.0, 0.0, 16.0, 0.0),
                         child: Text(
-                          order.status == 'pendiente_pago' ? 'Sin pagar' : valueOrDefault<String>(order.status, 'Unknown'),
+                          order.status == 'pendiente_pago' ? 'Sin pagar' : valueOrDefault<String>(order.status, 'Pendiente'),
                           style: FlutterFlowTheme.of(context).bodyMedium.override(
                             font: GoogleFonts.inter(
                               fontWeight: FontWeight.w500,

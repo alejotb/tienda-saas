@@ -231,12 +231,14 @@ class _EditProfileFormWidgetState extends State<EditProfileFormWidget> {
                                       fadeOutDuration: const Duration(milliseconds: 500),
                                       imageUrl: _model.uploadedFileUrl_uploadDataKcd34,
                                       fit: BoxFit.cover,
+                                      memCacheWidth: 250,
                                     ) : (columnUsuariosRow?.photoPath != null && columnUsuariosRow!.photoPath!.isNotEmpty)
                                       ? CachedNetworkImage(
                                           fadeInDuration: const Duration(milliseconds: 500),
                                           fadeOutDuration: const Duration(milliseconds: 500),
                                           imageUrl: columnUsuariosRow!.photoPath!,
                                           fit: BoxFit.cover,
+                                          memCacheWidth: 250,
                                         ) : Image.asset( // Placeholder
                                           'assets/images/guestUser.png',
                                           width: 90.0,

@@ -288,6 +288,9 @@ class CheckoutFullPageModel extends FlutterFlowModel<CheckoutFullPageWidget> {
     expandableExpandableController2.dispose();
     addPagoModel.dispose();
     uIMarkerModel2.dispose();
+    agencySearchController.dispose();
+    personNameController.dispose();
+    personPhoneController.dispose();
   }
 
   Future<void> deleteAddress(AddressStruct addr) async {

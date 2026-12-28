@@ -20,6 +20,7 @@ import 'package:provider/provider.dart';
 import 'product_details_model.dart';
 export 'product_details_model.dart';
 import 'package:flutter/services.dart';
+import 'package:baul_pandora/components/cached_product_image.dart';
 import 'package:baul_pandora/services/store_service.dart';
 import 'package:baul_pandora/services/store_theme_service.dart';
 import 'package:baul_pandora/flutter_flow/custom_functions.dart' as functions;
@@ -51,7 +52,7 @@ class _ProductDetailsWidgetState extends State<ProductDetailsWidget>
   ProductosRow? _resolvedProduct;
   bool _isLoadingProduct = false;
 
-  ProductosRow? get _baseProduct => widget.productRef ?? _resolvedProduct;
+  ProductosRow? get _baseProduct => _resolvedProduct ?? widget.productRef;
 
   final scaffoldKey = GlobalKey<ScaffoldState>();
 
@@ -65,8 +66,12 @@ class _ProductDetailsWidgetState extends State<ProductDetailsWidget>
 
     if (widget.productRef != null) {
       _resolvedProduct = widget.productRef;
-      _loadVariations();
-      _loadRelatedProducts();
+      if (!widget.productRef!.data.containsKey('descripcion')) {
+        _loadProductById(widget.productRef!.id);
+      } else {
+        _loadVariations();
+        _loadRelatedProducts();
+      }
     } else if (widget.productId != null && widget.productId!.trim().isNotEmpty) {
       _loadProductById(widget.productId!.trim());
     }
@@ -719,27 +724,20 @@ class _ProductDetailsWidgetState extends State<ProductDetailsWidget>
                                                                              },
                                                                              itemCount: images.length,
                                                                              itemBuilder: (context, imgIdx) {
-                                                                               final imgUrl = functions.getProxyUrl(images.elementAtOrNull(imgIdx)) ?? '';
+                                                                               final imgUrl = images.elementAtOrNull(imgIdx);
                                                                                return Hero(
                                                                                  tag: 'product-img-$imgIdx',
                                                                                  transitionOnUserGestures: true,
                                                                                  child: Container(
                                                                                    color: FlutterFlowTheme.of(context).primaryBackground.withValues(alpha: 0.5),
-                                                                                   child: Image.network(
-                                                                                     imgUrl,
+                                                                                   child: BottekiaNetworkImage(
+                                                                                     imageUrl: imgUrl,
                                                                                      width: double.infinity,
                                                                                      height: double.infinity,
                                                                                      fit: BoxFit.contain,
-                                                                                     errorBuilder: (context, error, stackTrace) => Container(
-                                                                                       color: FlutterFlowTheme.of(context).primaryBackground,
-                                                                                       child: Center(
-                                                                                         child: Icon(
-                                                                                           Icons.broken_image,
-                                                                                           size: 50,
-                                                                                           color: FlutterFlowTheme.of(context).secondaryText,
-                                                                                         ),
-                                                                                       ),
-                                                                                     ),
+                                                                                     memCacheWidth: 800,
+                                                                                     fallbackIcon: Icons.broken_image,
+                                                                                     fallbackIconSize: 50.0,
                                                                                    ),
                                                                                  ),
                                                                                );

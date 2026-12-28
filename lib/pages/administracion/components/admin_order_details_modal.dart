@@ -3,6 +3,7 @@ import 'package:baul_pandora/flutter_flow/flutter_flow_theme.dart';
 import 'package:baul_pandora/flutter_flow/flutter_flow_util.dart';
 import 'package:baul_pandora/backend/supabase/supabase.dart';
 import 'package:intl/intl.dart';
+import 'package:baul_pandora/components/cached_product_image.dart';
 import 'package:baul_pandora/services/admin_service.dart';
 
 class AdminOrderDetailsModal extends StatelessWidget {
@@ -15,20 +16,23 @@ class AdminOrderDetailsModal extends StatelessWidget {
     final orderList = await PedidosTable().querySingleRow(queryFn: (q) => q.eq('id', pedidoId));
     final order = orderList.isNotEmpty ? orderList.first : null;
 
-    // 2. Get items
-    final items = await PedidoItemsTable().queryRows(queryFn: (q) => q.eq('pedido_id', pedidoId));
-    
-    // Get product names for each item
-    List<Map<String, dynamic>> detailedItems = [];
-    for (var item in items) {
-      final prodRows = await ProductosTable().queryRows(queryFn: (q) => q.eq('id', item.productId!));
-      final prod = prodRows.isNotEmpty ? prodRows.first : null;
-      detailedItems.add({
-        'nombre': prod?.nombre ?? 'Producto desconocido',
-        'cantidad': item.quantity,
-        'precio': item.priceAtPurchase,
-      });
-    }
+    // 2. Get items + product names in a single joined query (no N+1)
+    final joinedItems = await SupaFlow.client
+        .from('pedido_items')
+        .select('product_id, quantity, price_at_purchase, productos(nombre)')
+        .eq('pedido_id', pedidoId);
+
+    final List<Map<String, dynamic>> detailedItems = (joinedItems as List<dynamic>).map((raw) {
+      final map = Map<String, dynamic>.from(raw as Map);
+      final prod = map['productos'] is Map
+          ? Map<String, dynamic>.from(map['productos'] as Map)
+          : null;
+      return <String, dynamic>{
+        'nombre': prod?['nombre']?.toString() ?? 'Producto desconocido',
+        'cantidad': (map['quantity'] as num?)?.toInt() ?? 1,
+        'precio': (map['price_at_purchase'] as num?)?.toDouble() ?? 0.0,
+      };
+    }).toList();
 
     // 3. Get payment info and AI data
     final payment = await SupaFlow.client
@@ -404,16 +408,15 @@ class AdminOrderDetailsModal extends StatelessWidget {
                   minScale: 0.75,
                   maxScale: 4.0,
                   child: Center(
-                    child: Image.network(
-                      resolvedUrl,
+                    child: BottekiaNetworkImage(
+                      imageUrl: resolvedUrl,
+                      useProxy: false,
                       fit: BoxFit.contain,
-                      loadingBuilder: (context, child, progress) {
-                        if (progress == null) return child;
-                        return const Center(
-                          child: CircularProgressIndicator(color: Colors.white),
-                        );
-                      },
-                      errorBuilder: (_, __, ___) => Column(
+                      memCacheWidth: 1200,
+                      placeholder: (context, url) => const Center(
+                        child: CircularProgressIndicator(color: Colors.white),
+                      ),
+                      errorWidget: (_, __, ___) => Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           const Icon(Icons.broken_image_outlined, color: Colors.white70, size: 48),

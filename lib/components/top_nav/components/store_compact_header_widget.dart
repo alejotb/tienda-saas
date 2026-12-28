@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:baul_pandora/components/cached_product_image.dart';
 import 'package:baul_pandora/flutter_flow/flutter_flow_theme.dart';
 import 'package:baul_pandora/services/store_theme_service.dart';
 
@@ -54,12 +55,13 @@ class StoreCompactHeaderWidget extends StatelessWidget {
                 if (store.logoUrl != null && store.logoUrl!.isNotEmpty)
                   ClipRRect(
                     borderRadius: BorderRadius.circular(8.0),
-                    child: Image.network(
-                      store.logoUrl!,
+                    child: BottekiaNetworkImage(
+                      imageUrl: store.logoUrl,
                       width: 32.0,
                       height: 32.0,
                       fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => Icon(
+                      memCacheWidth: 120,
+                      errorWidget: (_, __, ___) => Icon(
                         Icons.storefront_rounded,
                         color: primaryColor,
                         size: 24.0,

@@ -196,66 +196,79 @@ class _MainFavoritesWidgetState extends State<MainFavoritesWidget> {
                                   );
                                 }
 
-                                return ListView.builder(
-                                  padding: EdgeInsets.zero,
-                                  scrollDirection: Axis.vertical,
-                                  physics: const AlwaysScrollableScrollPhysics(),
-                                  itemCount: idFavoritos.length,
-                                  itemBuilder: (context, idFavoritosIndex) {
-                                    final idFavoritosItem =
-                                        idFavoritos[idFavoritosIndex];
-                                    return FutureBuilder<List<ProductosRow>>(
-                                      future: ProductosTable().querySingleRow(
-                                        queryFn: (q) => q.eq(
-                                          'id',
-                                          idFavoritosItem,
-                                        ),
-                                      ),
-                                      builder: (context, snapshot) {
-                                        // Customize what your widget looks like when it's loading.
-                                        if (!snapshot.hasData) {
-                                          return Center(
-                                            child: SizedBox(
-                                              width: 50.0,
-                                              height: 50.0,
-                                              child: CircularProgressIndicator(
-                                                valueColor:
-                                                    AlwaysStoppedAnimation<
-                                                        Color>(
-                                                  FlutterFlowTheme.of(context)
-                                                      .primary,
-                                                ),
-                                              ),
+                                final activeStoreId =
+                                    FFAppState().activeStoreId.trim();
+
+                                return FutureBuilder<List<ProductosRow>>(
+                                  future: () async {
+                                    var query = SupaFlow.client
+                                        .from('productos')
+                                        .select(
+                                            'id, tienda_id, nombre, precio, stock, image_path, categorias, activo, es_variacion, es_variable, created_at')
+                                        .inFilter('id', idFavoritos)
+                                        .eq('activo', true);
+                                    if (activeStoreId.isNotEmpty) {
+                                      query =
+                                          query.eq('tienda_id', activeStoreId);
+                                    }
+                                    final rows = await query;
+                                    final byId = <String, ProductosRow>{};
+                                    for (final raw in (rows as List<dynamic>)) {
+                                      final row = ProductosRow(
+                                          Map<String, dynamic>.from(
+                                              raw as Map));
+                                      byId[row.id] = row;
+                                    }
+                                    // Preservar el orden de favoritos del usuario
+                                    return idFavoritos
+                                        .map((id) => byId[id])
+                                        .whereType<ProductosRow>()
+                                        .toList();
+                                  }(),
+                                  builder: (context, snapshot) {
+                                    if (!snapshot.hasData) {
+                                      return Center(
+                                        child: SizedBox(
+                                          width: 50.0,
+                                          height: 50.0,
+                                          child: CircularProgressIndicator(
+                                            valueColor:
+                                                AlwaysStoppedAnimation<Color>(
+                                              FlutterFlowTheme.of(context)
+                                                  .primary,
                                             ),
-                                          );
-                                        }
-                                        List<ProductosRow>
-                                            productListViewProductosRowList =
-                                            snapshot.data!;
+                                          ),
+                                        ),
+                                      );
+                                    }
 
-                                        final productListViewProductosRow =
-                                            productListViewProductosRowList
-                                                    .isNotEmpty
-                                                ? productListViewProductosRowList
-                                                    .first
-                                                : null;
+                                    final products = snapshot.data!;
+                                    if (products.isEmpty) {
+                                      return Center(
+                                        child: Padding(
+                                          padding: const EdgeInsets.all(16.0),
+                                          child: EmptyProductsWidget(),
+                                        ),
+                                      );
+                                    }
 
-                                        if (productListViewProductosRow == null) {
-                                          return Container();
-                                        }
-
+                                    return ListView.builder(
+                                      padding: EdgeInsets.zero,
+                                      scrollDirection: Axis.vertical,
+                                      physics:
+                                          const AlwaysScrollableScrollPhysics(),
+                                      itemCount: products.length,
+                                      itemBuilder: (context, index) {
+                                        final product = products[index];
                                         return ProductListViewWidget(
-                                          key: Key(
-                                              'Key5po_${idFavoritosIndex}_of_${idFavoritos.length}'),
+                                          key: Key('fav_${product.id}'),
                                           favorited: true,
-                                          productRef:
-                                              productListViewProductosRow,
-                                           action: () async {
-                                             await FavoritesService.instance.toggleFavorite(
-                                                 idFavoritosItem);
-                                             safeSetState(() {});
-                                           },
-
+                                          productRef: product,
+                                          action: () async {
+                                            await FavoritesService.instance
+                                                .toggleFavorite(product.id);
+                                            safeSetState(() {});
+                                          },
                                         );
                                       },
                                     );

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '/components/cached_product_image.dart';
 import '/flutter_flow/flutter_flow_theme.dart';
 import '/flutter_flow/flutter_flow_util.dart';
 import '/flutter_flow/upload_data.dart';
@@ -226,8 +227,12 @@ class ProductVariationsSection extends StatelessWidget {
                               decoration: BoxDecoration(
                                 color: FlutterFlowTheme.of(context).secondaryBackground,
                                 borderRadius: BorderRadius.circular(8),
-                                image: varImages.isNotEmpty
-                                    ? DecorationImage(image: NetworkImage(varImages.first), fit: BoxFit.cover)
+                                image: varImages.isNotEmpty &&
+                                        bottekiaImageProvider(varImages.first, maxWidth: 200) != null
+                                    ? DecorationImage(
+                                        image: bottekiaImageProvider(varImages.first, maxWidth: 200)!,
+                                        fit: BoxFit.cover,
+                                      )
                                     : null,
                               ),
                               child: varImages.isEmpty

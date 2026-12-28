@@ -90,103 +90,107 @@ class _AdminPagosPageState extends State<AdminPagosPage> {
     }
   }
 
-  void _promptRejectOrder(PedidosRow order) {
+  Future<void> _promptRejectOrder(PedidosRow order) async {
     final TextEditingController reasonController = TextEditingController();
     String selectedPreset = 'Referencia no encontrada';
 
-    showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          title: const Row(
-            children: [
-              Icon(Icons.warning_amber_rounded, color: Colors.red, size: 24),
-              SizedBox(width: 8),
-              Text('Rechazar Pago', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-            ],
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Selecciona o escribe el motivo para notificar al cliente:',
-                  style: FlutterFlowTheme.of(context).bodySmall),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<String>(
-                value: selectedPreset,
-                decoration: InputDecoration(
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+    try {
+      await showDialog(
+        context: context,
+        builder: (ctx) => StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            title: const Row(
+              children: [
+                Icon(Icons.warning_amber_rounded, color: Colors.red, size: 24),
+                SizedBox(width: 8),
+                Text('Rechazar Pago', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+              ],
+            ),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Selecciona o escribe el motivo para notificar al cliente:',
+                    style: FlutterFlowTheme.of(context).bodySmall),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  value: selectedPreset,
+                  decoration: InputDecoration(
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  ),
+                  items: const [
+                    DropdownMenuItem(value: 'Referencia no encontrada', child: Text('Referencia no encontrada')),
+                    DropdownMenuItem(value: 'Monto recibido incompleto', child: Text('Monto recibido incompleto')),
+                    DropdownMenuItem(value: 'Comprobante ilegible / borroso', child: Text('Comprobante ilegible / borroso')),
+                    DropdownMenuItem(value: 'Banco o titular no coincide', child: Text('Banco o titular no coincide')),
+                    DropdownMenuItem(value: 'Otro', child: Text('Otro motivo...')),
+                  ],
+                  onChanged: (val) {
+                    if (val != null) {
+                      setDialogState(() => selectedPreset = val);
+                    }
+                  },
                 ),
-                items: const [
-                  DropdownMenuItem(value: 'Referencia no encontrada', child: Text('Referencia no encontrada')),
-                  DropdownMenuItem(value: 'Monto recibido incompleto', child: Text('Monto recibido incompleto')),
-                  DropdownMenuItem(value: 'Comprobante ilegible / borroso', child: Text('Comprobante ilegible / borroso')),
-                  DropdownMenuItem(value: 'Banco o titular no coincide', child: Text('Banco o titular no coincide')),
-                  DropdownMenuItem(value: 'Otro', child: Text('Otro motivo...')),
+                if (selectedPreset == 'Otro') ...[
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: reasonController,
+                    decoration: InputDecoration(
+                      hintText: 'Detalla el motivo...',
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    ),
+                    maxLines: 2,
+                  ),
                 ],
-                onChanged: (val) {
-                  if (val != null) {
-                    setDialogState(() => selectedPreset = val);
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('Cancelar'),
+              ),
+              ElevatedButton(
+                onPressed: () async {
+                  final reason = selectedPreset == 'Otro'
+                      ? (reasonController.text.trim().isNotEmpty ? reasonController.text.trim() : 'Pago no verificado')
+                      : selectedPreset;
+                  Navigator.of(ctx).pop();
+
+                  final success = await AdminService.instance.rejectOrder(order.id, reason: reason);
+                  if (context.mounted) {
+                    if (success) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Pago rechazado correctamente'),
+                          backgroundColor: Colors.red,
+                          behavior: SnackBarBehavior.floating,
+                        ),
+                      );
+                      _fetchData();
+                    } else {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Error al rechazar el pago'), backgroundColor: Colors.red),
+                      );
+                    }
                   }
                 },
-              ),
-              if (selectedPreset == 'Otro') ...[
-                const SizedBox(height: 12),
-                TextField(
-                  controller: reasonController,
-                  decoration: InputDecoration(
-                    hintText: 'Detalla el motivo...',
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  ),
-                  maxLines: 2,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.red,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                 ),
-              ],
+                child: const Text('Rechazar'),
+              ),
             ],
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('Cancelar'),
-            ),
-            ElevatedButton(
-              onPressed: () async {
-                final reason = selectedPreset == 'Otro'
-                    ? (reasonController.text.trim().isNotEmpty ? reasonController.text.trim() : 'Pago no verificado')
-                    : selectedPreset;
-                Navigator.of(ctx).pop();
-
-                final success = await AdminService.instance.rejectOrder(order.id, reason: reason);
-                if (context.mounted) {
-                  if (success) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Pago rechazado correctamente'),
-                        backgroundColor: Colors.red,
-                        behavior: SnackBarBehavior.floating,
-                      ),
-                    );
-                    _fetchData();
-                  } else {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Error al rechazar el pago'), backgroundColor: Colors.red),
-                    );
-                  }
-                }
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.red,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-              ),
-              child: const Text('Rechazar'),
-            ),
-          ],
         ),
-      ),
-    );
+      );
+    } finally {
+      reasonController.dispose();
+    }
   }
 
   void _showOrderDetails(PedidosRow order) {

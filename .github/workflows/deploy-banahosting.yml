@@ -31,10 +31,12 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          IMAGE_PROXY_BASE_URL: ${{ vars.IMAGE_PROXY_BASE_URL }}
         run: >
           flutter build web --release --base-href /
           --dart-define=SUPABASE_URL="${SUPABASE_URL}"
           --dart-define=SUPABASE_ANON_KEY="${SUPABASE_ANON_KEY}"
+          --dart-define=IMAGE_PROXY_BASE_URL="${IMAGE_PROXY_BASE_URL}"
 
       - name: Stamp build version for auto-refresh
         run: |

@@ -192,18 +192,59 @@ String sanitizePostgrestSearch(String input) {
       .trim();
 }
 
-String getProxyUrl(String? originalUrl) {
-  const placeholder =
-      'https://images.weserv.nl/?url=https://upload.wikimedia.org/wikipedia/commons/1/14/No_Image_Available.jpg&w=300';
-  
-  // Si la URL es nula o vacía, devolvemos el placeholder para evitar errores de renderizado
-  if (originalUrl == null || originalUrl.isEmpty) {
-    return placeholder;
+const String _kImageProxyBaseUrl =
+    String.fromEnvironment('IMAGE_PROXY_BASE_URL');
+
+/// Buckets públicos elegibles para ser cacheados por el Cloudflare Worker (`img.bottekia.com`).
+/// Nunca incluir buckets privados como `comprobantes` ni URLs firmadas (`/object/sign/`).
+const Set<String> _kPublicProxyBuckets = {'images', 'tiendas_branding'};
+
+/// Reescribe URLs públicas de Supabase Storage al dominio proxy CDN (Cloudflare Worker)
+/// cuando `IMAGE_PROXY_BASE_URL` está configurado. Devuelve `''` si la URL está vacía.
+String getProxyUrl(
+  String? originalUrl, {
+  String? proxyBaseUrlOverride,
+}) {
+  final raw = originalUrl?.trim() ?? '';
+  if (raw.isEmpty) {
+    return '';
   }
 
-  // Devolvemos el enlace directo a la imagen sin intermediarios ni proxies.
-  // Esto elimina el riesgo de que un proxy devuelva contenido no decodificable (como HTML de error).
-  return originalUrl;
+  final proxyBase = (proxyBaseUrlOverride ?? _kImageProxyBaseUrl).trim();
+  if (proxyBase.isEmpty) {
+    return raw;
+  }
+
+  final uri = Uri.tryParse(raw);
+  if (uri == null || !uri.hasScheme) {
+    return raw;
+  }
+
+  if (!uri.host.toLowerCase().endsWith('.supabase.co')) {
+    return raw;
+  }
+
+  const publicPrefix = '/storage/v1/object/public/';
+  if (!uri.path.startsWith(publicPrefix)) {
+    return raw;
+  }
+
+  final afterPrefix = uri.path.substring(publicPrefix.length);
+  final slashIdx = afterPrefix.indexOf('/');
+  if (slashIdx <= 0) {
+    return raw;
+  }
+
+  final bucket = afterPrefix.substring(0, slashIdx);
+  if (!_kPublicProxyBuckets.contains(bucket)) {
+    return raw;
+  }
+
+  final normalizedBase = proxyBase.endsWith('/')
+      ? proxyBase.substring(0, proxyBase.length - 1)
+      : proxyBase;
+  final querySuffix = uri.hasQuery ? '?${uri.query}' : '';
+  return '$normalizedBase${uri.path}$querySuffix';
 }
 
 List<CarritoStruct>? transformRowsToCarrito(

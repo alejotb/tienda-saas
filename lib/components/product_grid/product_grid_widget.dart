@@ -5,9 +5,9 @@ import 'package:baul_pandora/flutter_flow/flutter_flow_theme.dart';
 import 'package:baul_pandora/flutter_flow/flutter_flow_util.dart';
 import 'package:baul_pandora/services/favorites_service.dart';
 import 'package:baul_pandora/services/cart_service.dart';
+import 'package:baul_pandora/components/cached_product_image.dart';
 import 'package:baul_pandora/flutter_flow/custom_functions.dart' as functions;
 import 'package:baul_pandora/index.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:provider/provider.dart';
@@ -148,15 +148,22 @@ class _ProductGridWidgetState extends State<ProductGridWidget>
   }
 
   Future<void> _loadVariations() async {
-    if (widget.productoRow == null || widget.productoRow!.idWoo == null) return;
-    
-    if (widget.productoRow!.imagePath != null) {
-      _model.combinedImages.addAll(widget.productoRow!.imagePath!);
+    final row = widget.productoRow;
+    if (row == null || !row.esVariable || row.idWoo == null) return;
+
+    if (row.imagePath != null) {
+      _model.combinedImages.addAll(row.imagePath!);
     }
-    
-    final variaciones = await ProductosTable().queryRows(queryFn: (q) {
-      return q.eq('parent_id_woo', widget.productoRow!.idWoo!);
-    });
+
+    final response = await SupaFlow.client
+        .from('productos')
+        .select('image_path')
+        .eq('parent_id_woo', row.idWoo!)
+        .eq('tienda_id', row.tiendaId ?? FFAppState().activeStoreId)
+        .limit(10);
+    final variaciones = (response as List<dynamic>)
+        .map((e) => ProductosRow(Map<String, dynamic>.from(e as Map)))
+        .toList();
     
     if (variaciones.isEmpty) return;
     
@@ -253,15 +260,12 @@ class _ProductGridWidgetState extends State<ProductGridWidget>
                           transitionOnUserGestures: true,
                           child: ClipRRect(
                             borderRadius: BorderRadius.circular(10.0),
-                            child: CachedNetworkImage(
-                              fadeInDuration:
-                                  const Duration(milliseconds: 500),
-                              fadeOutDuration:
-                                  const Duration(milliseconds: 500),
-                              imageUrl: functions.getProxyUrl(images.elementAtOrNull(_model.indexImages!)),
+                            child: BottekiaNetworkImage(
+                              imageUrl: images.elementAtOrNull(_model.indexImages!),
                               width: double.infinity,
                               height: double.infinity,
                               fit: BoxFit.cover,
+                              memCacheWidth: 600,
                             ),
                           ),
                         ),
@@ -309,7 +313,7 @@ class _ProductGridWidgetState extends State<ProductGridWidget>
                           children: [
                                     Text(
                                       valueOrDefault<String>(
-                                          widget.productoRow?.nombre, 'Unknown'),
+                                          widget.productoRow?.nombre, 'Producto'),
                                       style: FlutterFlowTheme.of(context).bodyLarge,
                                     ),
                                     if (widget.productoRow?.stock == 0)

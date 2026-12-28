@@ -1,4 +1,5 @@
 import 'package:baul_pandora/backend/supabase/supabase.dart';
+import 'package:baul_pandora/components/cached_product_image.dart';
 import 'package:baul_pandora/flutter_flow/flutter_flow_theme.dart';
 import 'package:baul_pandora/flutter_flow/flutter_flow_util.dart';
 import 'package:baul_pandora/flutter_flow/flutter_flow_widgets.dart';
@@ -169,8 +170,8 @@ class _EditarCategoriasWidgetState extends State<EditarCategoriasWidget> {
                                     decoration: const BoxDecoration(),
                                     child: ClipRRect(
                                       borderRadius: BorderRadius.circular(8.0),
-                                      child: Image.network(
-                                        () {
+                                      child: BottekiaNetworkImage(
+                                        imageUrl: () {
                                           if (widget.categoria?.photoPath !=
                                                   null &&
                                               widget.categoria?.photoPath !=
@@ -188,6 +189,7 @@ class _EditarCategoriasWidgetState extends State<EditarCategoriasWidget> {
                                         width: 60.0,
                                         height: 60.0,
                                         fit: BoxFit.cover,
+                                        memCacheWidth: 200,
                                       ),
                                     ),
                                   ),

@@ -5,6 +5,7 @@ import 'package:baul_pandora/services/store_service.dart';
 import 'package:baul_pandora/services/store_theme_service.dart';
 import 'package:baul_pandora/backend/supabase/supabase.dart';
 import 'package:baul_pandora/pages/administracion/components/bulk_product_import_modal.dart';
+import 'package:baul_pandora/components/cached_product_image.dart';
 import 'package:baul_pandora/components/store_selector_modal.dart';
 import 'package:baul_pandora/components/store_share_dialog.dart';
 import 'admin_subscription_view.dart';
@@ -49,35 +50,54 @@ class _AdminStoreDashboardViewState extends State<AdminStoreDashboardView> {
 
   Future<void> _fetchStoreMetrics(String storeId) async {
     try {
-      // 1. Contar productos de esta tienda específica
+      final rpcRes = await SupaFlow.client.rpc(
+        'get_store_kpis',
+        params: {'p_tienda_id': storeId},
+      );
+      if (rpcRes is Map) {
+        final kpis = Map<String, dynamic>.from(rpcRes);
+        if (!mounted) return;
+        setState(() {
+          _productsCount = (kpis['total_productos'] as num?)?.toInt() ?? 0;
+          _pendingOrdersCount = (kpis['pedidos_pendientes'] as num?)?.toInt() ?? 0;
+          _totalSales = (kpis['ventas_totales_usd'] as num?)?.toDouble() ?? 0.0;
+        });
+        return;
+      }
+    } catch (e) {
+      debugPrint('Aviso: RPC get_store_kpis no disponible, usando fallback ligero: $e');
+    }
+
+    try {
       final productsRes = await SupaFlow.client
           .from('productos')
           .select('id')
-          .eq('tienda_id', storeId);
-      
-      final pCount = (productsRes as List).length;
+          .eq('tienda_id', storeId)
+          .eq('activo', true)
+          .eq('es_variacion', false)
+          .count();
+      final pCount = productsRes.count;
 
-      // 2. Contar ventas y pedidos pendientes de esta tienda específica
       final ordersRes = await SupaFlow.client
           .from('pedidos')
           .select('total_price, status')
-          .eq('tienda_id', storeId);
+          .eq('tienda_id', storeId)
+          .limit(500);
 
       double salesSum = 0;
       int pendingCount = 0;
-
       for (var order in (ordersRes as List)) {
         final price = (order['total_price'] as num?)?.toDouble() ?? 0.0;
         final status = (order['status'] ?? '').toString();
-
-        if (status == 'completado' || status == 'confirmado' || status == 'pagado') {
+        if (status == 'completado' || status == 'confirmado' || status == 'pagado' || status == 'despachado') {
           salesSum += price;
         }
-        if (status == 'pendiente' || status == 'apartado' || status == 'pendiente_pago') {
+        if (status == 'pendiente' || status == 'apartado' || status == 'pendiente_pago' || status == 'por_verificar') {
           pendingCount++;
         }
       }
 
+      if (!mounted) return;
       setState(() {
         _productsCount = pCount;
         _totalSales = salesSum;
@@ -206,7 +226,12 @@ class _AdminStoreDashboardViewState extends State<AdminStoreDashboardView> {
             child: _store!.logoUrl != null && _store!.logoUrl!.isNotEmpty
                 ? ClipRRect(
                     borderRadius: BorderRadius.circular(12),
-                    child: Image.network(_store!.logoUrl!, fit: BoxFit.cover),
+                    child: BottekiaNetworkImage(
+                      imageUrl: _store!.logoUrl,
+                      fit: BoxFit.cover,
+                      memCacheWidth: 200,
+                      fallbackIcon: Icons.storefront_rounded,
+                    ),
                   )
                 : Icon(Icons.storefront_rounded, size: 36, color: primaryColor),
           ),

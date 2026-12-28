@@ -118,7 +118,11 @@ class _CreateProfileFormWidgetState extends State<CreateProfileFormWidget> {
                         clipBehavior: Clip.antiAlias,
                         decoration: const BoxDecoration(shape: BoxShape.circle),
                         child: _model.uploadedFileUrl.isNotEmpty
-                            ? CachedNetworkImage(imageUrl: _model.uploadedFileUrl, fit: BoxFit.cover)
+                            ? CachedNetworkImage(
+                                imageUrl: _model.uploadedFileUrl,
+                                fit: BoxFit.cover,
+                                memCacheWidth: 250,
+                              )
                             : Image.asset('assets/images/guestUser.png', fit: BoxFit.cover),
                       ),
                     ),

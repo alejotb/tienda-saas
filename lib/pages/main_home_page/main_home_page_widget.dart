@@ -55,19 +55,10 @@ class _MainHomePageWidgetState extends State<MainHomePageWidget> {
       }
       if (loggedIn) {
         await CartService.instance.fetchRemoteCart();
-        safeSetState(() {});
-      }
-      _model.usuario = await UsuariosTable().queryRows(
-        queryFn: (q) => q.eq(
-          'id',
-          currentUserUid,
-        ),
-      );
-      if (_model.usuario != null && (_model.usuario)!.isNotEmpty) {
-        final user = _model.usuario!.firstOrNull;
-        if (user != null) {
-          FFAppState().isAdmin = user.isAdmin;
-          _model.favoritos = user.favoriteItems.toList().cast<String>();
+        final cachedUser = AppStateNotifier.instance.currentUserRow;
+        if (cachedUser != null) {
+          _model.usuario = [cachedUser];
+          _model.favoritos = cachedUser.favoriteItems.toList().cast<String>();
         }
         safeSetState(() {});
       }

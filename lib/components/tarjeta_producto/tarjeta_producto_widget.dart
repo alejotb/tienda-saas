@@ -5,9 +5,9 @@ import 'package:baul_pandora/flutter_flow/flutter_flow_theme.dart';
 import 'package:baul_pandora/flutter_flow/flutter_flow_util.dart';
 import 'package:baul_pandora/services/favorites_service.dart';
 import 'package:baul_pandora/services/cart_service.dart';
+import 'package:baul_pandora/components/cached_product_image.dart';
 import 'package:baul_pandora/flutter_flow/custom_functions.dart' as functions;
 import 'package:baul_pandora/index.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -215,39 +215,14 @@ class _TarjetaProductoWidgetState extends State<TarjetaProductoWidget>
                       transitionOnUserGestures: true,
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(12.0),
-                        child: CachedNetworkImage(
-                          fadeInDuration: const Duration(milliseconds: 500),
-                          fadeOutDuration: const Duration(milliseconds: 500),
-                          imageUrl: functions.getProxyUrl(widget
-                              .productoRow?.imagePath
-                              ?.elementAtOrNull(_model.indexImages!)),
+                        child: BottekiaNetworkImage(
+                          imageUrl: widget.productoRow?.imagePath
+                              ?.elementAtOrNull(_model.indexImages!),
                           width: 120.0,
                           height: 120.0,
                           fit: BoxFit.cover,
-                          placeholder: (context, url) => Container(
-                            color:
-                                FlutterFlowTheme.of(context).primaryBackground,
-                            child: Center(
-                              child: CircularProgressIndicator(
-                                valueColor: AlwaysStoppedAnimation<Color>(
-                                    FlutterFlowTheme.of(context).primary),
-                              ),
-                            ),
-                          ),
-                          errorWidget: (context, url, error) {
-                            print(
-                                '❌ Error cargando imagen: $url \nError: $error');
-                            return Container(
-                              color: FlutterFlowTheme.of(context)
-                                  .secondaryBackground,
-                              child: Icon(
-                                Icons.image_not_supported_outlined,
-                                color:
-                                    FlutterFlowTheme.of(context).secondaryText,
-                                size: 40.0,
-                              ),
-                            );
-                          },
+                          memCacheWidth: 300,
+                          fallbackIconSize: 40.0,
                         ),
                       ),
                     ),

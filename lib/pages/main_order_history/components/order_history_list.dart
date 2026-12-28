@@ -9,6 +9,12 @@ import 'package:baul_pandora/pages/order_history_details/order_history_details_w
 import 'order_history_card.dart';
 import '../main_order_history_model.dart';
 
+class _OrderWithCount {
+  const _OrderWithCount({required this.order, required this.itemCount});
+  final PedidosRow order;
+  final int itemCount;
+}
+
 class OrderHistoryList extends StatelessWidget {
   const OrderHistoryList({
     super.key,
@@ -16,6 +22,27 @@ class OrderHistoryList extends StatelessWidget {
   });
 
   final MainOrderHistoryModel model;
+
+  Future<List<_OrderWithCount>> _fetchOrdersWithCounts() async {
+    final res = await SupaFlow.client
+        .from('pedidos')
+        .select('*, pedido_items(count)')
+        .eq('cliente_id', currentUserUid)
+        .neq('status', 'carrito')
+        .order('created_at', ascending: false)
+        .limit(100);
+
+    return (res as List<dynamic>).map((raw) {
+      final map = Map<String, dynamic>.from(raw as Map);
+      int count = 0;
+      final itemsMeta = map['pedido_items'];
+      if (itemsMeta is List && itemsMeta.isNotEmpty && itemsMeta.first is Map) {
+        count = (itemsMeta.first['count'] as num?)?.toInt() ?? 0;
+      }
+      map.remove('pedido_items');
+      return _OrderWithCount(order: PedidosRow(map), itemCount: count);
+    }).toList();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -26,7 +53,8 @@ class OrderHistoryList extends StatelessWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(Icons.account_circle_outlined, size: 64, color: FlutterFlowTheme.of(context).secondaryText),
+              Icon(Icons.account_circle_outlined,
+                  size: 64, color: FlutterFlowTheme.of(context).secondaryText),
               const SizedBox(height: 16),
               Text(
                 'Crea una cuenta para ver todos los pedidos que has realizado',
@@ -46,13 +74,8 @@ class OrderHistoryList extends StatelessWidget {
       );
     }
 
-    return FutureBuilder<List<PedidosRow>>(
-      future: PedidosTable().queryRows(
-        queryFn: (q) => q
-            .eq('cliente_id', currentUserUid)
-            .neq('status', 'carrito')
-            .order('created_at', ascending: false),
-      ),
+    return FutureBuilder<List<_OrderWithCount>>(
+      future: _fetchOrdersWithCounts(),
       builder: (context, snapshot) {
         if (snapshot.hasError) {
           return Center(
@@ -72,7 +95,8 @@ class OrderHistoryList extends StatelessWidget {
               width: 50.0,
               height: 50.0,
               child: CircularProgressIndicator(
-                valueColor: AlwaysStoppedAnimation<Color>(FlutterFlowTheme.of(context).primary),
+                valueColor: AlwaysStoppedAnimation<Color>(
+                    FlutterFlowTheme.of(context).primary),
               ),
             ),
           );
@@ -80,9 +104,9 @@ class OrderHistoryList extends StatelessWidget {
 
         final orders = snapshot.data!;
 
-        final filteredOrders = orders.where((order) {
+        final filteredOrders = orders.where((entry) {
           if (model.filtro.isEmpty) return true;
-          return model.filtro.contains(order.status);
+          return model.filtro.contains(entry.order.status);
         }).toList();
 
         if (filteredOrders.isEmpty) {
@@ -102,14 +126,16 @@ class OrderHistoryList extends StatelessWidget {
           scrollDirection: Axis.vertical,
           itemCount: filteredOrders.length,
           itemBuilder: (context, index) {
-            final order = filteredOrders[index];
+            final entry = filteredOrders[index];
             return OrderHistoryCard(
-              order: order,
+              order: entry.order,
+              itemCount: entry.itemCount,
               onTap: () {
                 context.pushNamed(
                   OrderHistoryDetailsWidget.routeName,
                   queryParameters: {
-                    'orderRef': serializeParam(order, ParamType.SupabaseRow),
+                    'orderRef':
+                        serializeParam(entry.order, ParamType.SupabaseRow),
                   }.withoutNulls,
                 );
               },

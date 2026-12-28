@@ -8,7 +8,7 @@ import 'package:baul_pandora/services/cart_service.dart';
 import 'package:baul_pandora/flutter_flow/custom_functions.dart' as functions;
 import 'package:baul_pandora/index.dart';
 import 'package:auto_size_text/auto_size_text.dart';
-import 'package:cached_network_image/cached_network_image.dart';
+import 'package:baul_pandora/components/cached_product_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_animate/flutter_animate.dart';
@@ -243,18 +243,13 @@ class _OrderSummaryNewWidgetState extends State<OrderSummaryNewWidget>
                                       child: ClipRRect(
                                         borderRadius:
                                             BorderRadius.circular(12.0),
-                                        child: CachedNetworkImage(
-                                          fadeInDuration:
-                                              const Duration(milliseconds: 500),
-                                          fadeOutDuration:
-                                              const Duration(milliseconds: 500),
-                                          imageUrl: functions.getProxyUrl(
-                                              menuItemProductosRow
-                                                  ?.imagePath
-                                                  ?.firstOrNull),
+                                        child: BottekiaNetworkImage(
+                                          imageUrl: menuItemProductosRow
+                                              ?.imagePath?.firstOrNull,
                                           width: 70.0,
                                           height: 70.0,
                                           fit: BoxFit.cover,
+                                          memCacheWidth: 200,
                                         ),
                                       ),
                                     ),

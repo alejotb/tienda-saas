@@ -16,12 +16,14 @@ class NotificationBadgeWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (!loggedIn) {
+      return const SizedBox.shrink();
+    }
     return Padding(
       padding: const EdgeInsetsDirectional.fromSTEB(0.0, 0.0, 8.0, 0.0),
-      child: StreamBuilder<int>(
-        stream: NotificationService.instance.getUnreadCountStream(),
-        builder: (context, snapshot) {
-          final count = snapshot.data ?? 0;
+      child: ValueListenableBuilder<int>(
+        valueListenable: NotificationService.instance.unreadCountNotifier,
+        builder: (context, count, _) {
           return badges.Badge(
             badgeContent: Text(
               count.toString(),
@@ -43,7 +45,7 @@ class NotificationBadgeWidget extends StatelessWidget {
                 padding:
                     const EdgeInsetsDirectional.fromSTEB(8.0, 4.0, 8.0, 4.0),
                 child: Text(
-                  'Notifications',
+                  'Notificaciones',
                   style: FlutterFlowTheme.of(context).labelMedium,
                 ),
               ),
@@ -57,38 +59,35 @@ class NotificationBadgeWidget extends StatelessWidget {
               waitDuration: const Duration(milliseconds: 50),
               showDuration: const Duration(milliseconds: 600),
               triggerMode: TooltipTriggerMode.tap,
-              child: Visibility(
-                visible: loggedIn,
-                child: Builder(
-                  builder: (context) => FlutterFlowIconButton(
-                    borderColor: FlutterFlowTheme.of(context).alternate,
-                    borderRadius: 12.0,
-                    borderWidth: 1.0,
-                    buttonSize: 44.0,
-                    fillColor: FlutterFlowTheme.of(context).primaryBackground,
-                    icon: const FaIcon(
-                      FontAwesomeIcons.bell,
-                      size: 24.0,
-                    ),
-                    onPressed: () async {
-                      await showAlignedDialog(
-                        barrierColor: Colors.transparent,
-                        context: context,
-                        isGlobal: false,
-                        avoidOverflow: true,
-                        targetAnchor: const AlignmentDirectional(-1.0, 1.0)
-                            .resolve(Directionality.of(context)),
-                        followerAnchor: const AlignmentDirectional(0.0, 0.0)
-                            .resolve(Directionality.of(context)),
-                        builder: (dialogContext) {
-                          return const Material(
-                            color: Colors.transparent,
-                            child: DropdownNotificationsWidget(),
-                          );
-                        },
-                      );
-                    },
+              child: Builder(
+                builder: (context) => FlutterFlowIconButton(
+                  borderColor: FlutterFlowTheme.of(context).alternate,
+                  borderRadius: 12.0,
+                  borderWidth: 1.0,
+                  buttonSize: 44.0,
+                  fillColor: FlutterFlowTheme.of(context).primaryBackground,
+                  icon: const FaIcon(
+                    FontAwesomeIcons.bell,
+                    size: 24.0,
                   ),
+                  onPressed: () async {
+                    await showAlignedDialog(
+                      barrierColor: Colors.transparent,
+                      context: context,
+                      isGlobal: false,
+                      avoidOverflow: true,
+                      targetAnchor: const AlignmentDirectional(-1.0, 1.0)
+                          .resolve(Directionality.of(context)),
+                      followerAnchor: const AlignmentDirectional(0.0, 0.0)
+                          .resolve(Directionality.of(context)),
+                      builder: (dialogContext) {
+                        return const Material(
+                          color: Colors.transparent,
+                          child: DropdownNotificationsWidget(),
+                        );
+                      },
+                    );
+                  },
                 ),
               ),
             ),

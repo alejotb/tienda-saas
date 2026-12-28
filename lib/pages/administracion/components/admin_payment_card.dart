@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:baul_pandora/components/cached_product_image.dart';
 import 'package:baul_pandora/flutter_flow/flutter_flow_theme.dart';
 import 'package:baul_pandora/backend/supabase/supabase.dart';
 import 'package:intl/intl.dart';
@@ -129,18 +130,17 @@ class AdminPaymentCard extends StatelessWidget {
               maxScale: 4.0,
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(16),
-                child: Image.network(
-                  imageUrl,
+                child: BottekiaNetworkImage(
+                  imageUrl: imageUrl,
+                  useProxy: false,
                   fit: BoxFit.contain,
-                  loadingBuilder: (context, child, progress) {
-                    if (progress == null) return child;
-                    return Container(
-                      height: 300,
-                      color: Colors.black54,
-                      child: const Center(child: CircularProgressIndicator(color: Colors.white)),
-                    );
-                  },
-                  errorBuilder: (context, error, stackTrace) => Container(
+                  memCacheWidth: 1200,
+                  placeholder: (context, url) => Container(
+                    height: 300,
+                    color: Colors.black54,
+                    child: const Center(child: CircularProgressIndicator(color: Colors.white)),
+                  ),
+                  errorWidget: (context, url, error) => Container(
                     height: 200,
                     color: Colors.black87,
                     child: const Center(

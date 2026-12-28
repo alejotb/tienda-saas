@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:baul_pandora/app_state.dart';
 import 'package:baul_pandora/services/notification_service.dart';
@@ -16,6 +17,7 @@ class _AdminOrdersViewState extends State<AdminOrdersView> {
   String _selectedStatus = 'todos';
   String _searchQuery = '';
   bool _isLoading = true;
+  Timer? _searchDebounce;
 
   int _currentPage = 1;
   int _pageSize = 20;
@@ -35,6 +37,12 @@ class _AdminOrdersViewState extends State<AdminOrdersView> {
   void initState() {
     super.initState();
     _loadOrders();
+  }
+
+  @override
+  void dispose() {
+    _searchDebounce?.cancel();
+    super.dispose();
   }
 
   Future<void> _loadOrders({bool isRefresh = false}) async {
@@ -215,6 +223,7 @@ class _AdminOrdersViewState extends State<AdminOrdersView> {
                 flex: 2,
                 child: TextField(
                   onSubmitted: (val) {
+                    _searchDebounce?.cancel();
                     setState(() {
                       _searchQuery = val.trim();
                       _currentPage = 1;
@@ -222,11 +231,16 @@ class _AdminOrdersViewState extends State<AdminOrdersView> {
                     _loadOrders();
                   },
                   onChanged: (val) {
-                    if (val.trim() != _searchQuery) {
-                      _searchQuery = val.trim();
-                      _currentPage = 1;
-                      _loadOrders();
-                    }
+                    _searchDebounce?.cancel();
+                    _searchDebounce = Timer(const Duration(milliseconds: 400), () {
+                      if (!mounted) return;
+                      final trimmed = val.trim();
+                      if (trimmed != _searchQuery) {
+                        _searchQuery = trimmed;
+                        _currentPage = 1;
+                        _loadOrders();
+                      }
+                    });
                   },
                   decoration: InputDecoration(
                     hintText: 'Buscar por ID de pedido o Email...',
