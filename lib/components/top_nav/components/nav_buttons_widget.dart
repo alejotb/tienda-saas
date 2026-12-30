@@ -25,13 +25,17 @@ class NavButtonsWidget extends StatelessWidget {
         }
 
         if (isAdmin) {
+          final appState = AppStateNotifier.instance;
           return Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               _buildButton(context, 'Panel Control', AdminDashboardPage.routeName),
-              _buildButton(context, 'Inventario', 'adminInventario'),
-              _buildButton(context, 'Pagos', 'adminPagos'),
-              _buildButton(context, 'Despachos', 'adminDespachos'),
+              if (appState.hasPermission('gestionar_productos'))
+                _buildButton(context, 'Inventario', 'adminInventario'),
+              if (appState.hasPermission('confirmar_pagos'))
+                _buildButton(context, 'Pagos', 'adminPagos'),
+              if (appState.hasPermission('gestionar_despachos'))
+                _buildButton(context, 'Despachos', 'adminDespachos'),
             ],
           );
         } else {

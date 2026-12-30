@@ -353,13 +353,13 @@ class DarkModeTheme extends FlutterFlowTheme {
 
   @override
   Color get primary => StoreThemeService.instance.currentStore != null
-      ? StoreThemeService.instance.primaryColor
-      : const Color(0xFF4B39EF);
+      ? StoreThemeService.instance.darkPrimaryColor
+      : const Color(0xFF6366F1);
   set primary(Color value) {}
 
   @override
   Color get secondary => StoreThemeService.instance.currentStore != null
-      ? StoreThemeService.instance.secondaryColor
+      ? StoreThemeService.instance.darkSecondaryColor
       : const Color(0xFF39D2C0);
   set secondary(Color value) {}
 
@@ -372,13 +372,13 @@ class DarkModeTheme extends FlutterFlowTheme {
 
   @override
   Color get accent1 => StoreThemeService.instance.currentStore != null
-      ? StoreThemeService.instance.primaryColor.withValues(alpha: 0.3)
-      : const Color(0x4C4B39EF);
+      ? StoreThemeService.instance.darkPrimaryColor.withValues(alpha: 0.3)
+      : const Color(0x4C6366F1);
   set accent1(Color value) {}
 
   @override
   Color get accent2 => StoreThemeService.instance.currentStore != null
-      ? StoreThemeService.instance.secondaryColor.withValues(alpha: 0.3)
+      ? StoreThemeService.instance.darkSecondaryColor.withValues(alpha: 0.3)
       : const Color(0x4D39D2C0);
   set accent2(Color value) {}
 

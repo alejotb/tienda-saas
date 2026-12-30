@@ -36,6 +36,29 @@ class StoreThemeService extends ChangeNotifier {
   Color get primaryColor => _primaryColor;
   Color get secondaryColor => _secondaryColor;
 
+  /// Versión del color primario garantizada con contraste legible sobre fondos oscuros.
+  Color get darkPrimaryColor => adjustColorForDarkMode(_primaryColor);
+
+  /// Versión del color secundario garantizada con contraste legible sobre fondos oscuros.
+  Color get darkSecondaryColor => adjustColorForDarkMode(_secondaryColor);
+
+  /// Aclara automáticamente colores muy oscuros (ej. `#0F172A` Elegante Slate)
+  /// usando HSL para mantener accesibilidad y contraste en Dark Mode.
+  static Color adjustColorForDarkMode(Color color) {
+    final hsl = HSLColor.fromColor(color);
+    if (hsl.lightness >= 0.55) {
+      return color;
+    }
+    final liftedLightness = hsl.lightness < 0.25 ? 0.68 : 0.62;
+    final adjustedSat = hsl.saturation < 0.25
+        ? (hsl.saturation + 0.15).clamp(0.0, 1.0)
+        : hsl.saturation;
+    return hsl
+        .withLightness(liftedLightness)
+        .withSaturation(adjustedSat)
+        .toColor();
+  }
+
   static const List<StoreStylePreset> presets = [
     StoreStylePreset(
       id: 'indigo',

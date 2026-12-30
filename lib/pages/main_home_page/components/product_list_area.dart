@@ -5,6 +5,7 @@ import 'package:baul_pandora/components/product_grid/product_grid_widget.dart';
 import 'package:baul_pandora/components/tarjeta_producto/tarjeta_producto_widget.dart';
 import 'package:baul_pandora/flutter_flow/flutter_flow_theme.dart';
 import 'package:baul_pandora/flutter_flow/flutter_flow_util.dart';
+import 'package:baul_pandora/services/store_theme_service.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../main_home_page_model.dart';
@@ -225,7 +226,9 @@ class _ProductListAreaState extends State<ProductListArea> {
 
     _ensureLoaded(activeStoreId);
 
-    final isWide = MediaQuery.sizeOf(context).width >= 768.0;
+    final storeLayout =
+        StoreThemeService.instance.currentStore?.layoutPortada ?? 'clasico';
+    final isWide = MediaQuery.sizeOf(context).width >= 640.0;
     if (_isLoadingInitial && _products.isEmpty) {
       return isWide
           ? const Center(
@@ -251,14 +254,27 @@ class _ProductListAreaState extends State<ProductListArea> {
       return const EmptyProductsWidget();
     }
 
-    return isWide
-        ? _buildProductGrid(context, activeStoreId)
+    if (storeLayout == 'express') {
+      return _buildProductList(context, activeStoreId);
+    }
+
+    return (isWide || storeLayout == 'boutique')
+        ? _buildProductGrid(context, activeStoreId, layoutMode: storeLayout)
         : _buildProductList(context, activeStoreId);
   }
 
-  Widget _buildProductGrid(BuildContext context, String activeStoreId) {
+  Widget _buildProductGrid(
+    BuildContext context,
+    String activeStoreId, {
+    String layoutMode = 'clasico',
+  }) {
+    final isBoutique = layoutMode == 'boutique';
     final crossAxisCount = () {
       final width = MediaQuery.sizeOf(context).width;
+      if (isBoutique) {
+        if (width >= 1200.0) return 3;
+        return 2;
+      }
       if (width >= 1371.0) return 4;
       if (width >= 768.0) return 3;
       return 2;
@@ -272,9 +288,9 @@ class _ProductListAreaState extends State<ProductListArea> {
           SliverGrid(
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: crossAxisCount,
-              crossAxisSpacing: 8.0,
-              mainAxisSpacing: 8.0,
-              childAspectRatio: 0.9,
+              crossAxisSpacing: isBoutique ? 12.0 : 8.0,
+              mainAxisSpacing: isBoutique ? 12.0 : 8.0,
+              childAspectRatio: isBoutique ? 0.78 : 0.9,
             ),
             delegate: SliverChildBuilderDelegate(
               (context, index) {

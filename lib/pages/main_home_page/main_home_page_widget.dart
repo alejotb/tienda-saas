@@ -3,7 +3,9 @@ import 'package:baul_pandora/backend/supabase/supabase.dart';
 import 'package:baul_pandora/services/cart_service.dart';
 import 'package:baul_pandora/services/store_service.dart';
 import 'package:baul_pandora/services/store_theme_service.dart';
+import 'package:baul_pandora/components/cached_product_image.dart';
 import 'package:baul_pandora/components/legal/legal_links_footer.dart';
+import 'package:baul_pandora/components/store_ad_banner.dart';
 import 'package:baul_pandora/components/top_nav/top_nav_widget.dart';
 import 'package:baul_pandora/flutter_flow/flutter_flow_theme.dart';
 import 'package:baul_pandora/flutter_flow/flutter_flow_util.dart';
@@ -141,10 +143,12 @@ class _MainHomePageWidgetState extends State<MainHomePageWidget> {
                                 updateCallback: () async { safeSetState(() {}); },
                                 child: const TopNavWidget(),
                               ),
-                              FeaturedCategoriesWidget(
-                                model: _model,
-                                updateCallback: () async { safeSetState(() {}); },
-                              ),
+                              _buildStoreHeroBanner(context),
+                              if (StoreThemeService.instance.currentStore?.mostrarCategorias ?? true)
+                                FeaturedCategoriesWidget(
+                                  model: _model,
+                                  updateCallback: () async { safeSetState(() {}); },
+                                ),
                               ],
                               ),
                               ),
@@ -280,6 +284,7 @@ class _MainHomePageWidgetState extends State<MainHomePageWidget> {
                             model: _model,
                           ),
                         ),
+                        const StoreAdBanner(),
                         const LegalLinksFooter(compact: true),
                       ],
                     ),
@@ -290,6 +295,101 @@ class _MainHomePageWidgetState extends State<MainHomePageWidget> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildStoreHeroBanner(BuildContext context) {
+    return ListenableBuilder(
+      listenable: StoreThemeService.instance,
+      builder: (context, _) {
+        final store = StoreThemeService.instance.currentStore;
+        if (store == null || !store.mostrarBanner) {
+          return const SizedBox.shrink();
+        }
+        final hasBannerImg =
+            store.bannerUrl != null && store.bannerUrl!.trim().isNotEmpty;
+        final hasText = store.tituloBanner.isNotEmpty ||
+            store.subtituloBanner.isNotEmpty;
+        if (!hasBannerImg && !hasText) {
+          return const SizedBox.shrink();
+        }
+
+        final primaryColor = FlutterFlowTheme.of(context).primary;
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(16.0, 6.0, 0.0, 8.0),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(14.0),
+            child: SizedBox(
+              width: double.infinity,
+              height: hasBannerImg ? 140.0 : null,
+              child: Stack(
+                fit: hasBannerImg ? StackFit.expand : StackFit.loose,
+                children: [
+                  if (hasBannerImg)
+                    BottekiaNetworkImage(
+                      imageUrl: store.bannerUrl,
+                      fit: BoxFit.cover,
+                      memCacheWidth: 1200,
+                    ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 18.0, vertical: 14.0),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: hasBannerImg
+                            ? [
+                                Colors.black.withValues(alpha: 0.7),
+                                Colors.black.withValues(alpha: 0.2),
+                              ]
+                            : [
+                                primaryColor.withValues(alpha: 0.16),
+                                primaryColor.withValues(alpha: 0.05),
+                              ],
+                        begin: Alignment.bottomLeft,
+                        end: Alignment.topRight,
+                      ),
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (store.tituloBanner.isNotEmpty)
+                          Text(
+                            store.tituloBanner,
+                            style: TextStyle(
+                              fontSize: 18.0,
+                              fontWeight: FontWeight.bold,
+                              color: hasBannerImg
+                                  ? Colors.white
+                                  : FlutterFlowTheme.of(context).primaryText,
+                            ),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        if (store.subtituloBanner.isNotEmpty) ...[
+                          const SizedBox(height: 4.0),
+                          Text(
+                            store.subtituloBanner,
+                            style: TextStyle(
+                              fontSize: 13.0,
+                              color: hasBannerImg
+                                  ? Colors.white.withValues(alpha: 0.9)
+                                  : FlutterFlowTheme.of(context).secondaryText,
+                            ),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

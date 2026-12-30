@@ -7,6 +7,7 @@ import 'package:baul_pandora/services/admin_service.dart';
 import 'package:baul_pandora/backend/supabase/supabase.dart';
 import 'package:baul_pandora/pages/administracion/components/admin_payment_card.dart';
 import 'package:baul_pandora/pages/administracion/components/admin_order_details_modal.dart';
+import 'package:baul_pandora/pages/administracion/components/admin_cash_close_dialog.dart';
 
 class AdminPagosPage extends StatefulWidget {
   const AdminPagosPage({super.key});
@@ -335,13 +336,29 @@ class _AdminPagosPageState extends State<AdminPagosPage> {
                             child: Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                Text(
-                                  'Confirmación de Pagos',
-                                  style: theme.headlineMedium.override(
-                                    fontFamily: 'Inter',
-                                    fontWeight: FontWeight.bold,
+                                Expanded(
+                                  child: Text(
+                                    'Confirmación de Pagos',
+                                    style: theme.headlineMedium.override(
+                                      fontFamily: 'Inter',
+                                      fontWeight: FontWeight.bold,
+                                    ),
                                   ),
                                 ),
+                                OutlinedButton.icon(
+                                  onPressed: () =>
+                                      AdminCashCloseDialog.show(context),
+                                  icon: const Icon(
+                                      Icons.point_of_sale_rounded,
+                                      size: 18),
+                                  label: const Text('Cuadre de Caja'),
+                                  style: OutlinedButton.styleFrom(
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
                                 IconButton(
                                   icon: const Icon(Icons.refresh_rounded),
                                   tooltip: 'Actualizar pagos',

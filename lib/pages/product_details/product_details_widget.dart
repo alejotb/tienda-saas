@@ -1165,7 +1165,7 @@ class _ProductDetailsWidgetState extends State<ProductDetailsWidget>
                                                                     ),
                                                                   );
                                                                 },
-                                                          text: ((currentProduct?.stock ?? 0) > 0) ? 'Add to Cart' : 'Out of Stock',
+                                                          text: ((currentProduct?.stock ?? 0) > 0) ? 'Agregar al Carrito' : 'Agotado',
                                                           options: FFButtonOptions(
                                                             width: double.infinity,
                                                             height: 50.0,

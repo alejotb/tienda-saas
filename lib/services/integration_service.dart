@@ -75,9 +75,56 @@ class IntegrationService {
         onConflict: 'tienda_id, tipo',
       );
 
+      await StoreService.instance.updateStoreModules(
+        tiendaId,
+        wooHabilitado: activa,
+      );
+
       return true;
     } catch (e) {
       debugPrint('Error guardando credenciales de WooCommerce: $e');
+      return false;
+    }
+  }
+
+  /// Guarda o actualiza las credenciales de Shopify (Admin API) para tiendas Plan Pro
+  Future<bool> saveShopifyIntegration({
+    required String tiendaId,
+    required String shopDomain,
+    required String adminAccessToken,
+    required bool activa,
+  }) async {
+    try {
+      final cleanDomain = shopDomain
+          .trim()
+          .toLowerCase()
+          .replaceAll(RegExp(r'^https?://'), '')
+          .replaceAll(RegExp(r'/.*$'), '');
+
+      final creds = {
+        'shop_domain': cleanDomain,
+        'admin_access_token': adminAccessToken.trim(),
+        'last_updated': DateTime.now().toIso8601String(),
+      };
+
+      await SupaFlow.client.from('tienda_integraciones').upsert(
+        {
+          'tienda_id': tiendaId,
+          'tipo': 'shopify',
+          'activa': activa,
+          'credenciales': creds,
+        },
+        onConflict: 'tienda_id, tipo',
+      );
+
+      await StoreService.instance.updateStoreModules(
+        tiendaId,
+        shopifyHabilitado: activa,
+      );
+
+      return true;
+    } catch (e) {
+      debugPrint('Error guardando credenciales de Shopify: $e');
       return false;
     }
   }

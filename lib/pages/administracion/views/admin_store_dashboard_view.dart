@@ -10,6 +10,8 @@ import 'package:baul_pandora/components/store_selector_modal.dart';
 import 'package:baul_pandora/components/store_share_dialog.dart';
 import 'admin_subscription_view.dart';
 import 'admin_custom_domain_view.dart';
+import 'admin_store_settings_view.dart';
+import 'admin_team_view.dart';
 
 class AdminStoreDashboardView extends StatefulWidget {
   const AdminStoreDashboardView({super.key});
@@ -352,24 +354,7 @@ class _AdminStoreDashboardViewState extends State<AdminStoreDashboardView> {
                             ElevatedButton(
                               onPressed: () {
                                 Navigator.of(dialogCtx).pop();
-                                showDialog(
-                                  context: context,
-                                  builder: (ctx) => Dialog(
-                                    backgroundColor: Colors.transparent,
-                                    child: Container(
-                                      width: 900,
-                                      height: 700,
-                                      decoration: BoxDecoration(
-                                        color: FlutterFlowTheme.of(context).primaryBackground,
-                                        borderRadius: BorderRadius.circular(20),
-                                      ),
-                                      child: ClipRRect(
-                                        borderRadius: BorderRadius.circular(20),
-                                        child: const AdminSubscriptionView(),
-                                      ),
-                                    ),
-                                  ),
-                                );
+                                _openResponsiveModal(const AdminSubscriptionView());
                               },
                               style: ElevatedButton.styleFrom(backgroundColor: Colors.purple, foregroundColor: Colors.white),
                               child: const Text('Ver Plan Pro'),
@@ -398,6 +383,57 @@ class _AdminStoreDashboardViewState extends State<AdminStoreDashboardView> {
         ],
       ),
     );
+  }
+
+  Future<void> _openResponsiveModal(Widget child, {double maxWidth = 920}) async {
+    final screenSize = MediaQuery.sizeOf(context);
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => Dialog(
+        backgroundColor: Colors.transparent,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: maxWidth,
+            maxHeight: screenSize.height * 0.88,
+          ),
+          child: Container(
+            width: double.infinity,
+            height: screenSize.height * 0.85,
+            decoration: BoxDecoration(
+              color: FlutterFlowTheme.of(context).primaryBackground,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(20),
+              child: Stack(
+                children: [
+                  child,
+                  Positioned(
+                    top: 8,
+                    right: 8,
+                    child: Material(
+                      color: FlutterFlowTheme.of(context)
+                          .secondaryBackground
+                          .withValues(alpha: 0.9),
+                      shape: const CircleBorder(),
+                      child: IconButton(
+                        tooltip: 'Cerrar',
+                        icon: const Icon(Icons.close_rounded, size: 20),
+                        onPressed: () => Navigator.of(dialogContext).pop(),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    if (mounted) {
+      _loadStoreData();
+    }
   }
 
   // --- Grid de Métricas ---
@@ -448,132 +484,126 @@ class _AdminStoreDashboardViewState extends State<AdminStoreDashboardView> {
 
   // --- Grid de Acciones del Comerciante ---
   Widget _buildQuickActionsGrid(FlutterFlowTheme theme) {
+    final appState = AppStateNotifier.instance;
+    final canProducts = appState.hasPermission('gestionar_productos');
+    final canConfigure = appState.hasPermission('configurar_tienda');
+    final canPaymentsConfig = appState.hasPermission('gestionar_pagos_config');
+    final canTeam = appState.hasPermission('gestionar_equipo');
+
     return Wrap(
       spacing: 16,
       runSpacing: 16,
       children: [
-        _buildActionButton(
-          theme,
-          title: 'Crear Producto',
-          subtitle: 'Añade ítems a tu catálogo',
-          icon: Icons.add_box_rounded,
-          color: Colors.blue,
-          onTap: () => context.pushNamed('productCreate'),
-        ),
-        _buildActionButton(
-          theme,
-          title: 'Importar Catálogo',
-          subtitle: 'Carga masiva CSV / Excel',
-          icon: Icons.file_upload_outlined,
-          color: const Color(0xFF0284C7),
-          onTap: () async {
-            await showDialog(
-              context: context,
-              builder: (dialogContext) => BulkProductImportModal(
-                onImportCompleted: () {
-                  _loadStoreData();
-                },
-              ),
-            );
-          },
-        ),
-        _buildActionButton(
-          theme,
-          title: 'Configuración & Branding',
-          subtitle: 'Personaliza logo y colores',
-          icon: Icons.palette_rounded,
-          color: Colors.purple,
-          onTap: () {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Personalizador de colores de marca activado')),
-            );
-          },
-        ),
-        _buildActionButton(
-          theme,
-          title: 'Permitir Invitados',
-          subtitle: _store!.permiteInvitados ? 'Compras sin registro ON' : 'Compras sin registro OFF',
-          icon: _store!.permiteInvitados ? Icons.person_add_rounded : Icons.person_off_rounded,
-          color: _store!.permiteInvitados ? Colors.green : Colors.grey,
-          onTap: () async {
-            final newValue = !_store!.permiteInvitados;
-            final success = await StoreService.instance.updateGuestSetting(_store!.id, newValue);
-            if (success) {
-              _loadStoreData();
-              if (mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text(newValue ? '✅ Checkout para invitados ACTIVADO' : '🔒 Checkout para invitados DESACTIVADO')),
-                );
+        if (canProducts)
+          _buildActionButton(
+            theme,
+            title: 'Crear Producto',
+            subtitle: 'Añade ítems a tu catálogo',
+            icon: Icons.add_box_rounded,
+            color: Colors.blue,
+            onTap: () => context.pushNamed('productCreate'),
+          ),
+        if (canProducts)
+          _buildActionButton(
+            theme,
+            title: 'Importar Catálogo',
+            subtitle: 'Carga masiva CSV / Excel',
+            icon: Icons.file_upload_outlined,
+            color: const Color(0xFF0284C7),
+            onTap: () async {
+              await showDialog(
+                context: context,
+                builder: (dialogContext) => BulkProductImportModal(
+                  onImportCompleted: () {
+                    _loadStoreData();
+                  },
+                ),
+              );
+            },
+          ),
+        if (canConfigure)
+          _buildActionButton(
+            theme,
+            title: 'Configuración & Portada',
+            subtitle: 'Logo, banner, colores y diseño',
+            icon: Icons.palette_rounded,
+            color: Colors.purple,
+            onTap: () => _openResponsiveModal(
+              const AdminStoreSettingsView(initialTabIndex: 0),
+            ),
+          ),
+        if (canPaymentsConfig)
+          _buildActionButton(
+            theme,
+            title: 'Métodos de Pago',
+            subtitle: 'Pago Móvil, Zelle, Binance privados',
+            icon: Icons.account_balance_wallet_rounded,
+            color: const Color(0xFF16A34A),
+            onTap: () => _openResponsiveModal(
+              const AdminStoreSettingsView(initialTabIndex: 1),
+            ),
+          ),
+        if (canTeam)
+          _buildActionButton(
+            theme,
+            title: 'Equipo y Permisos',
+            subtitle: 'Cajeros y admins (máx. 2 admins)',
+            icon: Icons.groups_rounded,
+            color: Colors.indigo,
+            onTap: () => _openResponsiveModal(
+              const AdminTeamView(),
+              maxWidth: 880,
+            ),
+          ),
+        if (canConfigure)
+          _buildActionButton(
+            theme,
+            title: 'Permitir Invitados',
+            subtitle: _store!.permiteInvitados ? 'Compras sin registro ON' : 'Compras sin registro OFF',
+            icon: _store!.permiteInvitados ? Icons.person_add_rounded : Icons.person_off_rounded,
+            color: _store!.permiteInvitados ? Colors.green : Colors.grey,
+            onTap: () async {
+              final newValue = !_store!.permiteInvitados;
+              final success = await StoreService.instance.updateGuestSetting(_store!.id, newValue);
+              if (success) {
+                _loadStoreData();
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(newValue ? '✅ Checkout para invitados ACTIVADO' : '🔒 Checkout para invitados DESACTIVADO')),
+                  );
+                }
               }
-            }
-          },
-        ),
+            },
+          ),
         _buildActionButton(
           theme,
           title: 'Mi Plan & Suscripción',
           subtitle: 'Límites, cuota y Plan Pro',
           icon: Icons.stars_rounded,
           color: Colors.purple,
-          onTap: () async {
-            await showDialog(
-              context: context,
-              builder: (dialogContext) => Dialog(
-                backgroundColor: Colors.transparent,
-                insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-                child: Container(
-                  width: 900,
-                  height: 700,
-                  decoration: BoxDecoration(
-                    color: FlutterFlowTheme.of(context).primaryBackground,
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(20),
-                    child: const AdminSubscriptionView(),
-                  ),
-                ),
-              ),
-            );
-            _loadStoreData();
-          },
+          onTap: () => _openResponsiveModal(const AdminSubscriptionView()),
         ),
-        _buildActionButton(
-          theme,
-          title: 'Dominio Propio',
-          subtitle: 'Conectar www.mitienda.com',
-          icon: Icons.language_rounded,
-          color: Colors.teal,
-          onTap: () async {
-            await showDialog(
-              context: context,
-              builder: (dialogContext) => Dialog(
-                backgroundColor: Colors.transparent,
-                insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-                child: Container(
-                  width: 850,
-                  height: 650,
-                  decoration: BoxDecoration(
-                    color: FlutterFlowTheme.of(context).primaryBackground,
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(20),
-                    child: const AdminCustomDomainView(),
-                  ),
-                ),
-              ),
-            );
-            _loadStoreData();
-          },
-        ),
-        _buildActionButton(
-          theme,
-          title: 'Módulos & Extensiones',
-          subtitle: 'Conectar WooCommerce / Shopify',
-          icon: Icons.extension_rounded,
-          color: Colors.orange,
-          onTap: () => context.pushNamed('adminIntegraciones'),
-        ),
+        if (canConfigure)
+          _buildActionButton(
+            theme,
+            title: 'Dominio Propio',
+            subtitle: 'Conectar o solicitar www.mitienda.com',
+            icon: Icons.language_rounded,
+            color: Colors.teal,
+            onTap: () => _openResponsiveModal(
+              const AdminCustomDomainView(),
+              maxWidth: 880,
+            ),
+          ),
+        if (canConfigure)
+          _buildActionButton(
+            theme,
+            title: 'Módulos & Extensiones',
+            subtitle: 'Conectar WooCommerce / Shopify',
+            icon: Icons.extension_rounded,
+            color: Colors.orange,
+            onTap: () => context.pushNamed('adminIntegraciones'),
+          ),
       ],
     );
   }

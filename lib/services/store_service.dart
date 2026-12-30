@@ -76,6 +76,33 @@ class StoreData {
   bool get isPro =>
       plan.toLowerCase() == 'pro' || plan.toLowerCase() == 'premium';
 
+  /// Distribución de página principal: 'clasico', 'boutique', 'express'
+  String get layoutPortada {
+    final raw = configApariencia['layout_portada']?.toString().toLowerCase() ?? 'clasico';
+    if (raw == 'boutique' || raw == 'express' || raw == 'clasico') {
+      return raw;
+    }
+    return 'clasico';
+  }
+
+  String get tituloBanner =>
+      configApariencia['titulo_banner']?.toString().trim() ?? '';
+
+  String get subtituloBanner =>
+      configApariencia['subtitulo_banner']?.toString().trim() ?? '';
+
+  bool get mostrarBanner => configApariencia['mostrar_banner'] != false;
+
+  bool get mostrarCategorias => configApariencia['mostrar_categorias'] != false;
+
+  /// En Plan Pro nunca se muestran anuncios; en Plan Free solo fuera del checkout.
+  bool get shouldShowAds => !isPro && mostrarAnuncios;
+
+  bool get deliveryLocal => reglasEnvio['delivery_local'] != false;
+  bool get envioNacional => reglasEnvio['envio_nacional'] != false;
+  bool get retiroTienda => reglasEnvio['retiro_tienda'] == true;
+  String get notaEnvio => reglasEnvio['nota_envio']?.toString().trim() ?? '';
+
   factory StoreData.fromMap(Map<String, dynamic> map) {
     final phone = map['telefono_contacto']?.toString();
     final hasPhone = phone != null && phone.trim().isNotEmpty;
@@ -581,6 +608,166 @@ class StoreService {
     }
   }
 
+  /// Actualiza la configuración integral de la tienda (branding, portada, contacto, módulos y envío).
+  Future<StoreData?> updateStoreSettings({
+    required String storeId,
+    String? nombre,
+    String? logoUrl,
+    String? bannerUrl,
+    String? colorPrimario,
+    String? colorSecundario,
+    String? telefonoContacto,
+    String? emailContacto,
+    String? direccionFisica,
+    bool? permiteInvitados,
+    bool? permiteApartados,
+    bool? whatsappActivo,
+    bool? wooHabilitado,
+    bool? shopifyHabilitado,
+    Map<String, dynamic>? configApariencia,
+    Map<String, dynamic>? reglasEnvio,
+  }) async {
+    try {
+      final payload = <String, dynamic>{};
+      if (nombre != null && nombre.trim().isNotEmpty) {
+        payload['nombre'] = nombre.trim();
+      }
+      if (logoUrl != null) payload['logo_url'] = logoUrl.trim().isEmpty ? null : logoUrl.trim();
+      if (bannerUrl != null) payload['banner_url'] = bannerUrl.trim().isEmpty ? null : bannerUrl.trim();
+      if (colorPrimario != null && colorPrimario.trim().isNotEmpty) {
+        payload['color_primario'] = colorPrimario.trim();
+      }
+      if (colorSecundario != null && colorSecundario.trim().isNotEmpty) {
+        payload['color_secundario'] = colorSecundario.trim();
+      }
+      if (telefonoContacto != null) {
+        payload['telefono_contacto'] =
+            telefonoContacto.trim().isEmpty ? null : telefonoContacto.trim();
+      }
+      if (emailContacto != null) {
+        payload['email_contacto'] =
+            emailContacto.trim().isEmpty ? null : emailContacto.trim();
+      }
+      if (direccionFisica != null) {
+        payload['direccion_fisica'] =
+            direccionFisica.trim().isEmpty ? null : direccionFisica.trim();
+      }
+      if (permiteInvitados != null) payload['permite_invitados'] = permiteInvitados;
+      if (permiteApartados != null) payload['permite_apartados'] = permiteApartados;
+      if (whatsappActivo != null) payload['whatsapp_activo'] = whatsappActivo;
+      if (wooHabilitado != null) payload['woo_habilitado'] = wooHabilitado;
+      if (shopifyHabilitado != null) payload['shopify_habilitado'] = shopifyHabilitado;
+      if (configApariencia != null) payload['config_apariencia'] = configApariencia;
+      if (reglasEnvio != null) payload['reglas_envio'] = reglasEnvio;
+
+      if (payload.isEmpty) {
+        return getStoreById(storeId);
+      }
+
+      await SupaFlow.client.from('tiendas').update(payload).eq('id', storeId);
+      final updated = await getStoreById(storeId);
+      if (updated != null && StoreThemeService.instance.currentStore?.id == storeId) {
+        StoreThemeService.instance.setStore(updated);
+      }
+      return updated;
+    } catch (e) {
+      debugPrint('Error actualizando configuración de tienda: $e');
+      rethrow;
+    }
+  }
+
+  /// Valida sintácticamente un dominio personalizado (ej. `mitienda.com` o `www.mitienda.com`).
+  /// Rechaza IPs, URLs con protocolo inválido y subdominios de bottekia.com.
+  static bool isValidDomainName(String raw) {
+    final clean = raw
+        .trim()
+        .toLowerCase()
+        .replaceAll(RegExp(r'^https?://'), '')
+        .replaceAll(RegExp(r'/.*$'), '')
+        .trim();
+    if (clean.isEmpty || clean.length > 253) return false;
+    if (clean == 'bottekia.com' || clean.endsWith('.bottekia.com')) return false;
+    if (RegExp(r'^\d{1,3}(\.\d{1,3}){3}$').hasMatch(clean)) return false;
+    return RegExp(
+      r'^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$',
+    ).hasMatch(clean);
+  }
+
+  /// Lista las solicitudes de dominio de una tienda específica.
+  Future<List<DomainRequest>> getDomainRequests(String storeId) async {
+    if (storeId.trim().isEmpty) return [];
+    try {
+      final res = await SupaFlow.client
+          .from('solicitudes_dominio')
+          .select()
+          .eq('tienda_id', storeId)
+          .order('created_at', ascending: false)
+          .limit(30);
+      return (res as List<dynamic>)
+          .map((e) => DomainRequest.fromMap(Map<String, dynamic>.from(e as Map)))
+          .toList();
+    } catch (e) {
+      debugPrint('Error listando solicitudes de dominio: $e');
+      return [];
+    }
+  }
+
+  /// Lista todas las solicitudes de dominio de la plataforma (solo RLS `super_admin`).
+  Future<List<DomainRequest>> getAllDomainRequestsForSuperAdmin() async {
+    try {
+      final res = await SupaFlow.client
+          .from('solicitudes_dominio')
+          .select('*, tiendas(nombre, slug, plan)')
+          .order('created_at', ascending: false)
+          .limit(50);
+      return (res as List<dynamic>)
+          .map((e) => DomainRequest.fromMap(Map<String, dynamic>.from(e as Map)))
+          .toList();
+    } catch (e) {
+      debugPrint('Error listando cola de solicitudes de dominio: $e');
+      return [];
+    }
+  }
+
+  /// Actualiza cotización/estado de una solicitud de dominio (solo `super_admin`).
+  /// Si pasa a `activo`, vincula automáticamente el dominio en la tabla `tiendas`.
+  Future<bool> updateDomainRequestStatus({
+    required String requestId,
+    required String storeId,
+    required String domain,
+    required String estado,
+    double? precioCotizadoUsd,
+    String? notasAdmin,
+  }) async {
+    try {
+      final payload = <String, dynamic>{
+        'estado': estado,
+        'updated_at': DateTime.now().toIso8601String(),
+      };
+      if (precioCotizadoUsd != null) {
+        payload['precio_cotizado_usd'] = precioCotizadoUsd;
+      }
+      if (notasAdmin != null) {
+        payload['notas_admin'] = notasAdmin.trim();
+      }
+
+      await SupaFlow.client
+          .from('solicitudes_dominio')
+          .update(payload)
+          .eq('id', requestId);
+
+      if (estado == 'activo') {
+        await updateCustomDomain(storeId, domain, status: 'activo');
+      } else if (estado == 'en_configuracion' || estado == 'pagado') {
+        await updateCustomDomain(storeId, domain, status: 'pendiente');
+      }
+      return true;
+    } catch (e) {
+      debugPrint('Error actualizando solicitud de dominio: $e');
+      return false;
+    }
+  }
+
   /// Registra una solicitud de dominio propio (conectar existente o compra asistida)
   /// El trigger en BD notifica automáticamente a todos los super_admin.
   Future<bool> submitDomainRequest({
@@ -600,6 +787,10 @@ class StoreService {
           .replaceAll('/', '')
           .trim();
 
+      if (!isValidDomainName(cleanDomain)) {
+        throw Exception('El dominio "$domain" no tiene un formato válido.');
+      }
+
       await SupaFlow.client.from('solicitudes_dominio').insert({
         'tienda_id': storeId,
         'solicitante_id': uid,
@@ -613,7 +804,7 @@ class StoreService {
       return true;
     } catch (e) {
       debugPrint('Error enviando solicitud de dominio: $e');
-      return false;
+      rethrow;
     }
   }
 
@@ -879,5 +1070,56 @@ class StorePaymentMethod {
     if (target.isEmpty) return false;
     return normalizePaymentType(tipo) == target ||
         normalizePaymentType(etiqueta).contains(target);
+  }
+}
+
+/// Solicitud de dominio propio (`public.solicitudes_dominio`)
+class DomainRequest {
+  final String id;
+  final String tiendaId;
+  final String solicitanteId;
+  final String dominioSolicitado;
+  final String modalidad; // 'comprar_asistido' | 'conectar_propio'
+  final String estado;
+  final double? precioCotizadoUsd;
+  final String? notasUsuario;
+  final String? notasAdmin;
+  final DateTime? createdAt;
+  final String? nombreTienda;
+  final String? slugTienda;
+
+  const DomainRequest({
+    required this.id,
+    required this.tiendaId,
+    required this.solicitanteId,
+    required this.dominioSolicitado,
+    required this.modalidad,
+    required this.estado,
+    this.precioCotizadoUsd,
+    this.notasUsuario,
+    this.notasAdmin,
+    this.createdAt,
+    this.nombreTienda,
+    this.slugTienda,
+  });
+
+  factory DomainRequest.fromMap(Map<String, dynamic> map) {
+    final storeMap = map['tiendas'] is Map
+        ? Map<String, dynamic>.from(map['tiendas'] as Map)
+        : null;
+    return DomainRequest(
+      id: map['id']?.toString() ?? '',
+      tiendaId: map['tienda_id']?.toString() ?? '',
+      solicitanteId: map['solicitante_id']?.toString() ?? '',
+      dominioSolicitado: map['dominio_solicitado']?.toString() ?? '',
+      modalidad: map['modalidad']?.toString() ?? 'conectar_propio',
+      estado: map['estado']?.toString() ?? 'pendiente_cotizacion',
+      precioCotizadoUsd: (map['precio_cotizado_usd'] as num?)?.toDouble(),
+      notasUsuario: map['notas_usuario']?.toString(),
+      notasAdmin: map['notas_admin']?.toString(),
+      createdAt: DateTime.tryParse(map['created_at']?.toString() ?? ''),
+      nombreTienda: storeMap?['nombre']?.toString(),
+      slugTienda: storeMap?['slug']?.toString(),
+    );
   }
 }
