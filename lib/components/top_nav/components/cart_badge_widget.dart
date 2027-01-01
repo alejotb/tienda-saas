@@ -23,25 +23,26 @@ class CartBadgeWidget extends StatelessWidget {
             appState.itemsCarrito.length.toString(),
             '0',
           ),
-          style: FlutterFlowTheme.of(context).titleSmall.override(
+          style: FlutterFlowTheme.of(context).labelSmall.override(
             fontFamily: 'Inter',
-            color: Colors.white,
+            color: FlutterFlowTheme.of(context).onPrimary,
+            fontWeight: FontWeight.w700,
             letterSpacing: 0.0,
           ),
         ),
         showBadge: appState.itemsCarrito.isNotEmpty,
         shape: badges.BadgeShape.circle,
         badgeColor: FlutterFlowTheme.of(context).primary,
-        elevation: 4.0,
-        padding: const EdgeInsets.all(8.0),
-        position: badges.BadgePosition.topEnd(),
+        elevation: 2.0,
+        padding: const EdgeInsets.all(6.0),
+        position: badges.BadgePosition.topEnd(top: -4, end: -4),
         animationType: badges.BadgeAnimationType.scale,
         toAnimate: true,
         child: AlignedTooltip(
           content: Padding(
             padding: const EdgeInsetsDirectional.fromSTEB(8.0, 4.0, 8.0, 4.0),
             child: Text(
-              'My Cart',
+              'Mi Carrito',
               style: FlutterFlowTheme.of(context).labelMedium.override(
                 fontFamily: 'Inter',
                 letterSpacing: 0.0,
@@ -55,20 +56,19 @@ class CartBadgeWidget extends StatelessWidget {
           elevation: 3.0,
           tailBaseWidth: 16.0,
           tailLength: 8.0,
-          waitDuration: const Duration(milliseconds: 50),
+          waitDuration: const Duration(milliseconds: 300),
           showDuration: const Duration(milliseconds: 600),
-          triggerMode: TooltipTriggerMode.tap,
           child: Builder(
             builder: (context) => FlutterFlowIconButton(
-              borderColor: FlutterFlowTheme.of(context).primary,
+              borderColor: FlutterFlowTheme.of(context).alternate,
               borderRadius: 12.0,
-              borderWidth: 2.0,
-              buttonSize: 44.0,
-              fillColor: FlutterFlowTheme.of(context).accent1,
+              borderWidth: 1.0,
+              buttonSize: 42.0,
+              fillColor: FlutterFlowTheme.of(context).secondaryBackground,
               icon: Icon(
-                Icons.shopping_cart_outlined,
+                Icons.shopping_bag_outlined,
                 color: FlutterFlowTheme.of(context).primaryText,
-                size: 22.0,
+                size: 20.0,
               ),
               onPressed: () async {
                 showAlignedDialog(

@@ -115,49 +115,99 @@ class AdminPaymentCard extends StatelessWidget {
     );
   }
 
+  Future<String> _resolveProofSignedUrl(String rawUrl) async {
+    final trimmed = rawUrl.trim();
+    if (trimmed.isEmpty) return '';
+    try {
+      const marker = '/comprobantes/';
+      final idx = trimmed.indexOf(marker);
+      if (idx != -1) {
+        final objectPath = Uri.decodeComponent(
+          trimmed.substring(idx + marker.length).split('?').first,
+        );
+        if (objectPath.isNotEmpty) {
+          return await SupaFlow.client.storage
+              .from('comprobantes')
+              .createSignedUrl(objectPath, 300);
+        }
+      } else if (!trimmed.startsWith('http://') && !trimmed.startsWith('https://')) {
+        return await SupaFlow.client.storage
+            .from('comprobantes')
+            .createSignedUrl(trimmed, 300);
+      }
+    } catch (e) {
+      debugPrint('Error firmando URL de comprobante en AdminPaymentCard: $e');
+    }
+    return trimmed;
+  }
+
   void _showImagePreview(BuildContext context, String imageUrl) {
     showDialog(
       context: context,
       builder: (ctx) => Dialog(
         backgroundColor: Colors.transparent,
         insetPadding: const EdgeInsets.all(12),
-        child: Stack(
-          alignment: Alignment.topRight,
-          children: [
-            InteractiveViewer(
-              panEnabled: true,
-              minScale: 0.5,
-              maxScale: 4.0,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(16),
-                child: BottekiaNetworkImage(
-                  imageUrl: imageUrl,
-                  useProxy: false,
-                  fit: BoxFit.contain,
-                  memCacheWidth: 1200,
-                  placeholder: (context, url) => Container(
-                    height: 300,
-                    color: Colors.black54,
-                    child: const Center(child: CircularProgressIndicator(color: Colors.white)),
-                  ),
-                  errorWidget: (context, url, error) => Container(
-                    height: 200,
-                    color: Colors.black87,
-                    child: const Center(
-                      child: Text('No se pudo cargar la imagen', style: TextStyle(color: Colors.white)),
+        child: FutureBuilder<String>(
+          future: _resolveProofSignedUrl(imageUrl),
+          builder: (context, snap) {
+            if (!snap.hasData) {
+              return Container(
+                height: 260,
+                width: 260,
+                decoration: BoxDecoration(
+                  color: Colors.black87,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: const Center(
+                  child: CircularProgressIndicator(color: Colors.white),
+                ),
+              );
+            }
+            final resolvedUrl = snap.data!;
+            return Stack(
+              alignment: Alignment.topRight,
+              children: [
+                InteractiveViewer(
+                  panEnabled: true,
+                  minScale: 0.5,
+                  maxScale: 4.0,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(16),
+                    child: BottekiaNetworkImage(
+                      imageUrl: resolvedUrl,
+                      useProxy: false,
+                      fit: BoxFit.contain,
+                      memCacheWidth: 1200,
+                      placeholder: (context, url) => Container(
+                        height: 300,
+                        color: Colors.black54,
+                        child: const Center(
+                          child: CircularProgressIndicator(color: Colors.white),
+                        ),
+                      ),
+                      errorWidget: (context, url, error) => Container(
+                        height: 200,
+                        color: Colors.black87,
+                        child: const Center(
+                          child: Text(
+                            'No se pudo cargar la imagen del comprobante',
+                            style: TextStyle(color: Colors.white),
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ),
-            IconButton(
-              icon: const CircleAvatar(
-                backgroundColor: Colors.black54,
-                child: Icon(Icons.close, color: Colors.white, size: 20),
-              ),
-              onPressed: () => Navigator.of(ctx).pop(),
-            ),
-          ],
+                IconButton(
+                  icon: const CircleAvatar(
+                    backgroundColor: Colors.black54,
+                    child: Icon(Icons.close, color: Colors.white, size: 20),
+                  ),
+                  onPressed: () => Navigator.of(ctx).pop(),
+                ),
+              ],
+            );
+          },
         ),
       ),
     );
@@ -522,7 +572,10 @@ class AdminPaymentCard extends StatelessWidget {
                   theme,
                   icon: Icons.account_balance_outlined,
                   label: 'Banco:',
-                  value: ' ➔ ',
+                  value: [
+                    if (bancoEnv != null && bancoEnv.isNotEmpty) bancoEnv,
+                    if (bancoRec != null && bancoRec.isNotEmpty) bancoRec,
+                  ].join(' ➔ '),
                 ),
               if (telf != null && telf.isNotEmpty) ...[
                 const SizedBox(height: 4),
@@ -551,7 +604,7 @@ class AdminPaymentCard extends StatelessWidget {
                   theme,
                   icon: Icons.currency_exchange_rounded,
                   label: 'Tasa aplicada:',
-                  value: ' Bs/\$',
+                  value: '${tasa.toDouble().toStringAsFixed(2)} Bs/\$',
                 ),
               ],
             ],

@@ -91,9 +91,85 @@ class StoreData {
   String get subtituloBanner =>
       configApariencia['subtitulo_banner']?.toString().trim() ?? '';
 
+  String get textoBarraAnuncio =>
+      configApariencia['texto_barra_anuncio']?.toString().trim() ?? '';
+
+  String get ctaHeroTexto =>
+      configApariencia['cta_hero_texto']?.toString().trim() ?? '';
+
+  String get horarioAtencion =>
+      configApariencia['horario_atencion']?.toString().trim() ?? '';
+
   bool get mostrarBanner => configApariencia['mostrar_banner'] != false;
 
   bool get mostrarCategorias => configApariencia['mostrar_categorias'] != false;
+
+  /// Modo de tasa cambiaria: 'bcv' (automática oficial por defecto) o 'manual'
+  String get tasaModo {
+    final raw = configApariencia['tasa_modo']?.toString().toLowerCase() ?? 'bcv';
+    return raw == 'manual' ? 'manual' : 'bcv';
+  }
+
+  /// Tasa manual fija (solo se aplica si `tasaModo == 'manual'` y > 0)
+  double get tasaManual =>
+      (configApariencia['tasa_manual'] as num?)?.toDouble() ?? 0.0;
+
+  /// Mostrar precios en USD y Bs. simultáneamente en catálogo, carrito y checkout
+  bool get mostrarDobleMoneda => configApariencia['mostrar_doble_moneda'] != false;
+
+  /// Reglas configurables de Apartados por tienda (JSONB, sin migración SQL)
+  double get apartadoReservaMinima {
+    final val = (configApariencia['apartado_reserva_minima'] as num?)?.toDouble();
+    return (val != null && val > 0) ? val : 2.0;
+  }
+
+  int get apartadoPlazoDias {
+    final val = (configApariencia['apartado_plazo_dias'] as num?)?.toInt();
+    return (val != null && val >= 1 && val <= 90) ? val : 7;
+  }
+
+  /// Lista ordenada de secciones configurables de la portada pública (8 bloques).
+  /// Disponible para TODAS las tiendas (Gratis y Pro); el banner Bottekia sigue fijo en Gratis.
+  List<StorefrontSectionConfig> get seccionesPortada {
+    final raw = configApariencia['secciones_portada'];
+    if (raw is List && raw.isNotEmpty) {
+      final parsed = <StorefrontSectionConfig>[];
+      final seen = <String>{};
+      for (final item in raw) {
+        if (item is Map) {
+          final cfg = StorefrontSectionConfig.fromMap(
+            Map<String, dynamic>.from(item),
+          );
+          if (kStorefrontBlockIds.contains(cfg.id) && !seen.contains(cfg.id)) {
+            seen.add(cfg.id);
+            // Catálogo principal es siempre obligatorio/visible
+            parsed.add(cfg.id == 'catalogo' ? cfg.copyWith(visible: true) : cfg);
+          }
+        }
+      }
+      // Completar cualquier bloque nuevo que no estuviera guardado todavía
+      for (final def in kDefaultStorefrontSections) {
+        if (!seen.contains(def.id)) {
+          parsed.add(def);
+        }
+      }
+      return parsed;
+    }
+
+    // Compatibilidad retroactiva para tiendas que solo tenían mostrarBanner / mostrarCategorias
+    return kDefaultStorefrontSections.map((def) {
+      if (def.id == 'hero_banner') {
+        return def.copyWith(visible: mostrarBanner);
+      }
+      if (def.id == 'categorias') {
+        return def.copyWith(visible: mostrarCategorias);
+      }
+      if (def.id == 'barra_anuncio') {
+        return def.copyWith(visible: textoBarraAnuncio.isNotEmpty || envioGratisMinimo > 0);
+      }
+      return def;
+    }).toList();
+  }
 
   /// En Plan Pro nunca se muestran anuncios; en Plan Free solo fuera del checkout.
   bool get shouldShowAds => !isPro && mostrarAnuncios;
@@ -102,6 +178,8 @@ class StoreData {
   bool get envioNacional => reglasEnvio['envio_nacional'] != false;
   bool get retiroTienda => reglasEnvio['retiro_tienda'] == true;
   String get notaEnvio => reglasEnvio['nota_envio']?.toString().trim() ?? '';
+  double get envioGratisMinimo =>
+      (reglasEnvio['envio_gratis_minimo'] as num?)?.toDouble() ?? 0.0;
 
   factory StoreData.fromMap(Map<String, dynamic> map) {
     final phone = map['telefono_contacto']?.toString();
@@ -977,6 +1055,166 @@ class StoreService {
       debugPrint('Error eliminando método de pago de tienda: $e');
       return false;
     }
+  }
+
+  /// Persiste una solicitud real de cambio/actualización de plan notificando a los super_admin.
+  Future<bool> submitPlanUpgradeRequest({
+    required StoreData store,
+    required String targetPlan,
+    String? notes,
+  }) async {
+    try {
+      final superAdmins = await SupaFlow.client
+          .from('usuarios')
+          .select('id')
+          .eq('rol', 'super_admin');
+
+      final noteClean = (notes ?? '').trim();
+      final actionLabel =
+          targetPlan == 'pro' ? 'actualización a Plan Pro (\$14.99/mes)' : 'cambio a Plan Gratuito';
+      final body = StringBuffer(
+        'La tienda "${store.nombre}" (bottekia.com/t/${store.slug}) solicitó $actionLabel.',
+      );
+      if (noteClean.isNotEmpty) {
+        body.write(' Contacto / Notas: $noteClean');
+      }
+
+      final baseRes = await SupaFlow.client
+          .from('notificaciones_base')
+          .insert({
+            'titulo': targetPlan == 'pro'
+                ? 'Solicitud de Plan Pro: ${store.nombre}'
+                : 'Solicitud de cambio de plan: ${store.nombre}',
+            'mensaje': body.toString(),
+            'tipo': 'plan_upgrade_request',
+          })
+          .select('id')
+          .single();
+
+      final notifId = baseRes['id']?.toString();
+      if (notifId != null && superAdmins is List && superAdmins.isNotEmpty) {
+        final rows = superAdmins
+            .map((u) => {
+                  'user_id': u['id'].toString(),
+                  'notificacion_id': notifId,
+                  'leido': false,
+                })
+            .toList();
+        await SupaFlow.client.from('notificaciones_usuario').insert(rows);
+      }
+      return true;
+    } catch (e) {
+      debugPrint('Error enviando solicitud de cambio de plan: $e');
+      return false;
+    }
+  }
+}
+
+/// IDs oficiales de los 8 bloques reordenables de la portada pública (disponibles en TODOS los planes).
+const List<String> kStorefrontBlockIds = [
+  'barra_anuncio',
+  'hero_banner',
+  'buscador',
+  'categorias',
+  'destacados',
+  'catalogo',
+  'beneficios',
+  'contacto',
+];
+
+/// Configuración individual de un bloque de portada en `tiendas.config_apariencia.secciones_portada`.
+class StorefrontSectionConfig {
+  final String id;
+  final bool visible;
+  final Map<String, dynamic> config;
+
+  const StorefrontSectionConfig({
+    required this.id,
+    this.visible = true,
+    this.config = const {},
+  });
+
+  bool get isMandatory => id == 'catalogo';
+
+  StorefrontSectionConfig copyWith({
+    String? id,
+    bool? visible,
+    Map<String, dynamic>? config,
+  }) {
+    return StorefrontSectionConfig(
+      id: id ?? this.id,
+      visible: (id ?? this.id) == 'catalogo' ? true : (visible ?? this.visible),
+      config: config ?? this.config,
+    );
+  }
+
+  factory StorefrontSectionConfig.fromMap(Map<String, dynamic> map) {
+    final id = map['id']?.toString() ?? 'catalogo';
+    return StorefrontSectionConfig(
+      id: id,
+      visible: id == 'catalogo' ? true : (map['visible'] != false),
+      config: map['config'] is Map
+          ? Map<String, dynamic>.from(map['config'] as Map)
+          : const {},
+    );
+  }
+
+  Map<String, dynamic> toMap() => {
+        'id': id,
+        'visible': isMandatory ? true : visible,
+        'config': config,
+      };
+}
+
+const List<StorefrontSectionConfig> kDefaultStorefrontSections = [
+  StorefrontSectionConfig(id: 'barra_anuncio', visible: true),
+  StorefrontSectionConfig(id: 'hero_banner', visible: true),
+  StorefrontSectionConfig(id: 'buscador', visible: true),
+  StorefrontSectionConfig(id: 'categorias', visible: true),
+  StorefrontSectionConfig(id: 'destacados', visible: true),
+  StorefrontSectionConfig(id: 'catalogo', visible: true),
+  StorefrontSectionConfig(id: 'beneficios', visible: true),
+  StorefrontSectionConfig(id: 'contacto', visible: true),
+];
+
+/// Plantillas rápidas de 1 clic para el Editor de Portada Reordenable.
+List<StorefrontSectionConfig> storefrontPresetSections(String presetId) {
+  switch (presetId) {
+    case 'boutique':
+      return const [
+        StorefrontSectionConfig(id: 'barra_anuncio', visible: true),
+        StorefrontSectionConfig(id: 'hero_banner', visible: true),
+        StorefrontSectionConfig(id: 'categorias', visible: true),
+        StorefrontSectionConfig(id: 'destacados', visible: true),
+        StorefrontSectionConfig(id: 'buscador', visible: true),
+        StorefrontSectionConfig(id: 'catalogo', visible: true),
+        StorefrontSectionConfig(id: 'beneficios', visible: true),
+        StorefrontSectionConfig(id: 'contacto', visible: true),
+      ];
+    case 'express':
+      return const [
+        StorefrontSectionConfig(id: 'buscador', visible: true),
+        StorefrontSectionConfig(id: 'categorias', visible: true),
+        StorefrontSectionConfig(id: 'catalogo', visible: true),
+        StorefrontSectionConfig(id: 'barra_anuncio', visible: true),
+        StorefrontSectionConfig(id: 'beneficios', visible: true),
+        StorefrontSectionConfig(id: 'contacto', visible: true),
+        StorefrontSectionConfig(id: 'hero_banner', visible: false),
+        StorefrontSectionConfig(id: 'destacados', visible: false),
+      ];
+    case 'minimalista':
+      return const [
+        StorefrontSectionConfig(id: 'hero_banner', visible: true),
+        StorefrontSectionConfig(id: 'buscador', visible: true),
+        StorefrontSectionConfig(id: 'catalogo', visible: true),
+        StorefrontSectionConfig(id: 'contacto', visible: true),
+        StorefrontSectionConfig(id: 'barra_anuncio', visible: false),
+        StorefrontSectionConfig(id: 'categorias', visible: false),
+        StorefrontSectionConfig(id: 'destacados', visible: false),
+        StorefrontSectionConfig(id: 'beneficios', visible: false),
+      ];
+    default:
+      return List<StorefrontSectionConfig>.from(kDefaultStorefrontSections);
   }
 }
 

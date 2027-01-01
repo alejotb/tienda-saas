@@ -256,6 +256,7 @@ class _CheckoutFooterActionState extends State<CheckoutFooterAction> {
           emailCliente: emisorEmail.isEmpty ? null : emisorEmail,
           telefonoCliente: emisorTelefono.isEmpty ? null : emisorTelefono,
           esApartado: false,
+          codigoCupon: widget.model.couponCode,
         );
 
         if (!rpcResult.success) {

@@ -163,7 +163,7 @@ class _DropdownNotificationsWidgetState
               Padding(
                 padding: const EdgeInsetsDirectional.fromSTEB(16.0, 0.0, 0.0, 0.0),
                 child: FlutterFlowChoiceChips(
-                  options: const [ChipData('New'), ChipData('All')],
+                  options: const [ChipData('Nuevas'), ChipData('Todas')],
                   onChanged: (val) => safeSetState(
                       () => _model.choiceChipsValue = val?.firstOrNull),
                   selectedChipStyle: ChipStyle(
@@ -205,7 +205,7 @@ class _DropdownNotificationsWidgetState
                   alignment: WrapAlignment.start,
                   controller: _model.choiceChipsValueController ??=
                       FormFieldController<List<String>>(
-                    ['New'],
+                    ['Nuevas'],
                   ),
                   wrapped: true,
                 ),
@@ -233,7 +233,8 @@ class _DropdownNotificationsWidgetState
                       var notifications = snapshot.data!;
                       
                       // Aplicar filtro de ChoiceChips
-                      if (_model.choiceChipsValue == 'New') {
+                      if (_model.choiceChipsValue == 'Nuevas' ||
+                          _model.choiceChipsValue == null) {
                         notifications = notifications.where((n) => n['leido'] == false).toList();
                       }
 

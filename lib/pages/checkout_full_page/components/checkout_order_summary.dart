@@ -138,6 +138,36 @@ class CheckoutOrderSummary extends StatelessWidget {
                     ),
                   ),
                    _buildSummaryRow(context, 'Subtotal', cartPrice),
+                   if (!isLiquidation && model.promoDiscount > 0)
+                     Padding(
+                       padding: const EdgeInsetsDirectional.fromSTEB(0.0, 0.0, 0.0, 8.0),
+                       child: Row(
+                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                         children: [
+                           Expanded(
+                             child: Text(
+                               model.discountSummary.appliedPromoNames.isNotEmpty
+                                   ? 'Descuento (${model.discountSummary.appliedPromoNames.join(', ')})'
+                                   : 'Descuento aplicado',
+                               style: FlutterFlowTheme.of(context).bodySmall.override(
+                                     fontFamily: 'Inter',
+                                     color: FlutterFlowTheme.of(context).success,
+                                     fontWeight: FontWeight.w600,
+                                     fontSize: 13.5,
+                                   ),
+                             ),
+                           ),
+                           Text(
+                             '-${formatNumber(model.promoDiscount, formatType: FormatType.decimal, decimalType: DecimalType.automatic, currency: '\$')}',
+                             style: FlutterFlowTheme.of(context).bodyLarge.override(
+                                   fontFamily: 'Inter',
+                                   color: FlutterFlowTheme.of(context).success,
+                                   fontWeight: FontWeight.w700,
+                                 ),
+                           ),
+                         ],
+                       ),
+                     ),
                    if (isLiquidation)
                      _buildSummaryRow(context, 'Saldo del Apartado', model.pendingBalance),
                    if (model.saldoApartados != null && model.saldoApartados! > 0)

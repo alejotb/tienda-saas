@@ -33,6 +33,7 @@ class CheckoutFullPageWidget extends StatefulWidget {
     this.productIdsJson,
     this.totalPagado,
     this.bcvRate,
+    this.couponCode,
   })  : subPageName = subPageName ?? 'Product Details',
         pedidoId = pedidoId;
 
@@ -42,6 +43,7 @@ class CheckoutFullPageWidget extends StatefulWidget {
   final String? productIdsJson;
   final String? totalPagado;
   final String? bcvRate;
+  final String? couponCode;
 
   static String routeName = 'checkout_FullPage';
   static String routePath = '/checkoutFullPage';
@@ -83,6 +85,10 @@ class _CheckoutFullPageWidgetState extends State<CheckoutFullPageWidget>
         return;
       }
 
+      _model.couponCode = widget.couponCode?.trim().isNotEmpty == true
+          ? widget.couponCode!.trim()
+          : null;
+
       if (widget.productIdsJson != null) {
         await _model.initializeProducts(widget.productIdsJson);
         safeSetState(() {});
@@ -91,9 +97,10 @@ class _CheckoutFullPageWidgetState extends State<CheckoutFullPageWidget>
       _model.stepNumber = 1;
       _model.pedidoId = widget.pedidoId;
 
-      // Obtener tasa BCV desde el servicio oficial (nunca confiar en parámetros de URL)
+      // Obtener tasa efectiva de la tienda (BCV oficial por defecto o manual si el comercio lo activó)
       try {
-        _model.bcvRate = await ExchangeRateService.instance.getBcvRate();
+        _model.bcvRate =
+            await ExchangeRateService.instance.getEffectiveRateForStore(store);
       } catch (_) {}
 
       if (_model.pedidoId != null) {

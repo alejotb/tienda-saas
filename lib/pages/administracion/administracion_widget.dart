@@ -1,13 +1,12 @@
-import 'package:baul_pandora/components/top_nav/top_nav_widget.dart';
 import 'package:baul_pandora/flutter_flow/flutter_flow_theme.dart';
 import 'package:baul_pandora/flutter_flow/flutter_flow_util.dart';
-import 'package:baul_pandora/services/store_theme_service.dart';
-import 'package:baul_pandora/services/woocommerce_sync_service.dart';
+import 'package:baul_pandora/pages/administracion/components/admin_shell.dart';
 import 'package:baul_pandora/services/isar_service.dart';
 import 'package:baul_pandora/services/local_inventory_service.dart';
+import 'package:baul_pandora/services/store_theme_service.dart';
+import 'package:baul_pandora/services/woocommerce_sync_service.dart';
 import 'package:flutter/material.dart';
 import 'administracion_model.dart';
-import 'views/admin_store_dashboard_view.dart';
 
 export 'administracion_model.dart';
 
@@ -23,8 +22,6 @@ class AdministracionWidget extends StatefulWidget {
 
 class _AdministracionWidgetState extends State<AdministracionWidget> {
   late AdministracionModel _model;
-
-  final scaffoldKey = GlobalKey<ScaffoldState>();
 
   @override
   void initState() {
@@ -52,35 +49,37 @@ class _AdministracionWidgetState extends State<AdministracionWidget> {
 
   @override
   Widget build(BuildContext context) {
-    final wooEnabled = StoreThemeService.instance.currentStore?.wooHabilitado == true;
+    final wooEnabled =
+        StoreThemeService.instance.currentStore?.wooHabilitado == true;
 
     return GestureDetector(
       onTap: () => FocusScope.of(context).unfocus(),
-      child: Scaffold(
-        key: scaffoldKey,
-        backgroundColor: FlutterFlowTheme.of(context).primaryBackground,
+      child: AdminShell(
+        initialSection: AdminSection.resumen,
         floatingActionButton: wooEnabled
             ? FloatingActionButton(
                 tooltip: 'Sincronizar WooCommerce',
                 onPressed: () async {
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
-                      content:
-                          Text('⏳ Sincronizando catálogo en la base de datos...'),
+                      content: Text(
+                          '⏳ Sincronizando catálogo en la base de datos...'),
                       duration: Duration(seconds: 2),
                       behavior: SnackBarBehavior.floating,
                     ),
                   );
 
-                  final result = await WooCommerceSyncService().syncAllProducts();
+                  final result =
+                      await WooCommerceSyncService().syncAllProducts();
 
                   if (context.mounted) {
                     ScaffoldMessenger.of(context).hideCurrentSnackBar();
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
                         content: Text(result.message),
-                        backgroundColor:
-                            result.success ? const Color(0xFF16A34A) : Colors.red,
+                        backgroundColor: result.success
+                            ? const Color(0xFF16A34A)
+                            : Colors.red,
                         duration: const Duration(seconds: 4),
                         behavior: SnackBarBehavior.floating,
                       ),
@@ -90,33 +89,14 @@ class _AdministracionWidgetState extends State<AdministracionWidget> {
                   safeSetState(() {});
                 },
                 backgroundColor: FlutterFlowTheme.of(context).primary,
-                elevation: 8.0,
+                elevation: 4.0,
                 child: const Icon(
                   Icons.sync,
                   color: Colors.white,
-                  size: 28.0,
+                  size: 26.0,
                 ),
               )
             : null,
-        body: SafeArea(
-          top: true,
-          child: Column(
-            mainAxisSize: MainAxisSize.max,
-            children: [
-              const TopNavWidget(),
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.all(16.0),
-                  color: FlutterFlowTheme.of(context).primaryBackground,
-                  child: const SizedBox.expand(
-                    child:
-                        AdminStoreDashboardView(), // Dashboard Multi-Tienda preparado para SaaS
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }

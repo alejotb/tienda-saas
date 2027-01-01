@@ -258,20 +258,8 @@ class _NavBarPageState extends State<NavBarPage> {
       builder: (context, _) {
         final isAdmin = AppStateNotifier.instance.hasAdminAccess;
 
-        // Redirección automática si un admin cae en una ruta de cliente o viceversa
-        if (isAdmin &&
-            ![
-              'mainHomePage',
-              'administracion',
-              'adminDashboard',
-              'adminPagos',
-              'adminDespachos',
-              'adminInventario',
-              'adminAuditoria',
-              'mainProfile'
-            ].contains(_currentPageName)) {
-          _currentPageName = 'mainHomePage';
-        } else if (!isAdmin &&
+        // Redirección automática si un cliente cae en una ruta que no le corresponde
+        if (!isAdmin &&
             ![
               'mainHomePage',
               'mainFavorites',
@@ -279,25 +267,22 @@ class _NavBarPageState extends State<NavBarPage> {
               'mainProfile'
             ].contains(_currentPageName)) {
           _currentPageName = 'mainHomePage';
+        } else if (isAdmin &&
+            !['mainHomePage', 'mainProfile'].contains(_currentPageName)) {
+          _currentPageName = 'mainHomePage';
         }
 
         final adminTabs = {
           'mainHomePage': const MainHomePageWidget(),
-          'administracion': const AdministracionWidget(),
-          'adminDashboard': const AdminDashboardPage(),
-          'adminPagos': const AdminPagosPage(),
-          'adminDespachos': const AdminDespachosPage(),
-          'adminInventario': const AdminInventarioPage(),
-          'adminAuditoria': const AdminAuditoriaPage(),
           'mainProfile': const MainProfileWidget(),
         };
 
         final adminBottomKeys = [
           'mainHomePage',
+          'adminDashboard',
           'adminPagos',
-          'adminDespachos',
           'adminInventario',
-          'mainProfile'
+          'mainProfile',
         ];
 
         final clientTabs = {
@@ -331,12 +316,21 @@ class _NavBarPageState extends State<NavBarPage> {
                 ? BottomNavigationBar(
                     currentIndex:
                         currentBottomIndex == -1 ? 0 : currentBottomIndex,
-                    onTap: (i) => safeSetState(() {
-                      _currentPage = null;
-                      _currentPageName = bottomNavKeys[i];
-                    }),
+                    onTap: (i) {
+                      final key = bottomNavKeys[i];
+                      if (key == 'adminDashboard' ||
+                          key == 'adminPagos' ||
+                          key == 'adminInventario') {
+                        context.goNamed(key);
+                        return;
+                      }
+                      safeSetState(() {
+                        _currentPage = null;
+                        _currentPageName = key;
+                      });
+                    },
                     backgroundColor:
-                        FlutterFlowTheme.of(context).primaryBackground,
+                        FlutterFlowTheme.of(context).secondaryBackground,
                     selectedItemColor: FlutterFlowTheme.of(context).primary,
                     unselectedItemColor:
                         FlutterFlowTheme.of(context).secondaryText,
@@ -345,19 +339,19 @@ class _NavBarPageState extends State<NavBarPage> {
                     type: BottomNavigationBarType.fixed,
                     items: const [
                       BottomNavigationBarItem(
-                          icon: Icon(Icons.storefront_outlined, size: 24.0),
+                          icon: Icon(Icons.storefront_outlined, size: 22.0),
                           label: 'Tienda'),
                       BottomNavigationBarItem(
-                          icon: Icon(Icons.payments_outlined, size: 24.0),
+                          icon: Icon(Icons.dashboard_outlined, size: 22.0),
+                          label: 'Panel'),
+                      BottomNavigationBarItem(
+                          icon: Icon(Icons.payments_outlined, size: 22.0),
                           label: 'Pagos'),
                       BottomNavigationBarItem(
-                          icon: Icon(Icons.local_shipping_outlined, size: 24.0),
-                          label: 'Despachos'),
+                          icon: Icon(Icons.inventory_2_outlined, size: 22.0),
+                          label: 'Productos'),
                       BottomNavigationBarItem(
-                          icon: Icon(Icons.inventory_2_outlined, size: 24.0),
-                          label: 'Inventario'),
-                      BottomNavigationBarItem(
-                          icon: Icon(Icons.account_circle_outlined, size: 24.0),
+                          icon: Icon(Icons.account_circle_outlined, size: 22.0),
                           label: 'Perfil'),
                     ],
                   )

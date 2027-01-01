@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:baul_pandora/flutter_flow/flutter_flow_theme.dart';
 import 'package:baul_pandora/flutter_flow/nav/nav.dart';
+import 'package:baul_pandora/services/exchange_rate_service.dart';
 import 'package:baul_pandora/services/store_service.dart';
 import 'package:baul_pandora/services/store_theme_service.dart';
 import 'package:baul_pandora/backend/supabase/supabase.dart';
@@ -27,6 +28,7 @@ class _AdminSubscriptionViewState extends State<AdminSubscriptionView> {
   Future<void> _loadData() async {
     setState(() => _isLoading = true);
     try {
+      await ExchangeRateService.instance.getBcvRate();
       final store = await StoreService.instance.getMyStore();
       _store = store;
 
@@ -178,14 +180,25 @@ class _AdminSubscriptionViewState extends State<AdminSubscriptionView> {
     );
 
     if (sent == true && mounted) {
+      final ok = await StoreService.instance.submitPlanUpgradeRequest(
+        store: _store!,
+        targetPlan: isUpgrading ? 'pro' : 'free',
+        notes: notesController.text.trim(),
+      );
+      if (!mounted) {
+        notesController.dispose();
+        return;
+      }
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            isUpgrading
-                ? 'Solicitud enviada para "${_store!.nombre}". El equipo de Bottekia te contactará pronto para activar el Plan Pro.'
-                : 'Solicitud de cambio de plan recibida.',
+            ok
+                ? (isUpgrading
+                    ? 'Solicitud enviada para "${_store!.nombre}". El equipo de Bottekia fue notificado y te contactará para activar el Plan Pro.'
+                    : 'Solicitud de cambio de plan registrada correctamente.')
+                : 'No pudimos registrar la solicitud. Intenta nuevamente.',
           ),
-          backgroundColor: const Color(0xFF10B981),
+          backgroundColor: ok ? const Color(0xFF15803D) : Colors.red,
           duration: const Duration(seconds: 5),
         ),
       );
@@ -209,6 +222,10 @@ class _AdminSubscriptionViewState extends State<AdminSubscriptionView> {
     final isPro = _store!.isPro;
     const maxFreeProducts = 100;
     final progress = (_productsCount / maxFreeProducts).clamp(0.0, 1.0);
+    final bcvRate = ExchangeRateService.instance.cachedBcvRate;
+    final proSubtitleVes = bcvRate > 0
+        ? '≈ ${ExchangeRateService.formatVes(14.99, bcvRate)} a tasa BCV'
+        : null;
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -241,21 +258,25 @@ class _AdminSubscriptionViewState extends State<AdminSubscriptionView> {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                   decoration: BoxDecoration(
-                    color: isPro ? Colors.purple.withValues(alpha: 0.12) : Colors.green.withValues(alpha: 0.12),
+                    color: isPro ? theme.platformPrimary.withValues(alpha: 0.12) : theme.successContainer,
                     borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: isPro ? Colors.purple : Colors.green),
+                    border: Border.all(color: isPro ? theme.platformPrimary : theme.success),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(isPro ? Icons.stars_rounded : Icons.check_circle_outline, size: 18, color: isPro ? Colors.purple : Colors.green),
+                      Icon(
+                        isPro ? Icons.stars_rounded : Icons.check_circle_outline,
+                        size: 18,
+                        color: isPro ? theme.platformPrimary : theme.onSuccessContainer,
+                      ),
                       const SizedBox(width: 6),
                       Text(
-                        isPro ? 'PLAN PRO ACTIVO' : 'PLAN FREE ACTIVO',
+                        isPro ? 'PLAN PRO ACTIVO' : 'PLAN GRATIS ACTIVO',
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
-                          color: isPro ? Colors.purple : Colors.green,
+                          color: isPro ? theme.platformPrimary : theme.onSuccessContainer,
                         ),
                       ),
                     ],
@@ -286,7 +307,7 @@ class _AdminSubscriptionViewState extends State<AdminSubscriptionView> {
                         isPro ? '$_productsCount productos (Ilimitados)' : '$_productsCount de $maxFreeProducts productos',
                         style: TextStyle(
                           fontWeight: FontWeight.bold,
-                          color: (!isPro && _productsCount >= maxFreeProducts) ? Colors.red : primaryColor,
+                          color: (!isPro && _productsCount >= maxFreeProducts) ? theme.error : primaryColor,
                         ),
                       ),
                     ],
@@ -298,8 +319,8 @@ class _AdminSubscriptionViewState extends State<AdminSubscriptionView> {
                       value: isPro ? 1.0 : progress,
                       backgroundColor: theme.alternate,
                       color: isPro
-                          ? Colors.purple
-                          : (_productsCount >= maxFreeProducts ? Colors.red : primaryColor),
+                          ? theme.platformPrimary
+                          : (_productsCount >= maxFreeProducts ? theme.error : primaryColor),
                       minHeight: 10,
                     ),
                   ),
@@ -307,7 +328,7 @@ class _AdminSubscriptionViewState extends State<AdminSubscriptionView> {
                   Text(
                     isPro
                         ? 'Tu tienda cuenta con capacidad ilimitada de productos en catálogo.'
-                        : 'Te quedan ${maxFreeProducts - _productsCount > 0 ? maxFreeProducts - _productsCount : 0} cupos disponibles en el Plan Free.',
+                        : 'Te quedan ${maxFreeProducts - _productsCount > 0 ? maxFreeProducts - _productsCount : 0} cupos disponibles en el Plan Gratis.',
                     style: theme.bodySmall.override(color: theme.secondaryText, fontSize: 12),
                   ),
                 ],
@@ -315,7 +336,7 @@ class _AdminSubscriptionViewState extends State<AdminSubscriptionView> {
             ),
             const SizedBox(height: 32),
 
-            // Planes Comparativos
+            // Planes Comparativos (Opción 1A: Gratis atractivo 100 productos + Pro $14.99/mes)
             Text('Planes Disponibles', style: theme.titleLarge.override(fontWeight: FontWeight.bold)),
             const SizedBox(height: 16),
             LayoutBuilder(
@@ -323,21 +344,23 @@ class _AdminSubscriptionViewState extends State<AdminSubscriptionView> {
                 final isWide = constraints.maxWidth > 700;
                 final freeCard = _buildPlanCard(
                   theme: theme,
-                  title: 'Plan Gratuito',
+                  title: 'Plan Gratis',
                   price: '\$0',
                   period: '/ mes',
+                  priceSubtitle: 'Sin tarjeta de crédito · Para siempre',
                   isCurrent: !isPro,
                   accentColor: Colors.blueGrey,
                   features: const [
                     'Hasta 2 tiendas por cuenta',
                     'Hasta 100 productos en catálogo',
                     'Hasta 2 administradores / colaboradores',
-                    'Catálogo web público independiente',
-                    'Recepción de pedidos por WhatsApp',
+                    'Editor de Portada Reordenable incluido',
+                    'Promociones, descuentos (%, \$, 2x1, 3x2) y cupones',
+                    'Tasa BCV automática + precios en USD y Bs.',
                     'Enlace propio en bottekia.com/t/tu-tienda',
-                    'Anuncios discretos fuera del checkout',
+                    'Banner discreto de Bottekia fuera del checkout',
                   ],
-                  buttonText: !isPro ? 'Plan Actual' : 'Solicitar Plan Free',
+                  buttonText: !isPro ? 'Plan Actual' : 'Solicitar Plan Gratis',
                   onTap: !isPro ? null : () => _handlePlanAction('free'),
                 );
                 final proCard = _buildPlanCard(
@@ -345,21 +368,21 @@ class _AdminSubscriptionViewState extends State<AdminSubscriptionView> {
                   title: 'Plan Pro',
                   price: '\$14.99',
                   period: '/ mes',
+                  priceSubtitle: proSubtitleVes,
                   isCurrent: isPro,
                   isHighlight: true,
-                  accentColor: Colors.purple,
+                  accentColor: theme.platformPrimary,
                   features: const [
-                    '🏢 Múltiples Tiendas ILIMITADAS (Multi-Store)',
-                    '👑 Productos ILIMITADOS',
-                    '🌐 Dominio Propio (www.mitienda.com)',
-                    '🚫 Cero Anuncios de Publicidad',
-                    '📥 Importador Masivo CSV / Excel',
-                    '🔄 Integración opcional WooCommerce / Shopify',
-                    '🏷️ Módulo de Cupones y Descuentos',
-                    '📊 Reportes y Analítica Avanzada',
-                    '⚡ Soporte Prioritario VIP',
+                    'Múltiples Tiendas ILIMITADAS (Multi-Store)',
+                    'Productos ILIMITADOS sin tope de catálogo',
+                    'Dominio Propio (www.mitienda.com)',
+                    'Cero anuncios de publicidad en tu tienda',
+                    'Equipo ilimitado con roles y permisos',
+                    'Importador Masivo CSV / Excel',
+                    'Integración opcional WooCommerce / Shopify',
+                    'Soporte Prioritario por WhatsApp',
                   ],
-                  buttonText: isPro ? 'Plan Actual' : '👑 Solicitar Plan Pro',
+                  buttonText: isPro ? 'Plan Actual' : 'Solicitar Plan Pro',
                   onTap: isPro ? null : () => _handlePlanAction('pro'),
                 );
 
@@ -394,6 +417,7 @@ class _AdminSubscriptionViewState extends State<AdminSubscriptionView> {
     required String title,
     required String price,
     required String period,
+    String? priceSubtitle,
     required bool isCurrent,
     bool isHighlight = false,
     required Color accentColor,
@@ -407,13 +431,13 @@ class _AdminSubscriptionViewState extends State<AdminSubscriptionView> {
         color: theme.secondaryBackground,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
-          color: isHighlight ? Colors.purple : (isCurrent ? accentColor : theme.alternate),
+          color: isHighlight ? accentColor : (isCurrent ? accentColor : theme.alternate),
           width: isHighlight ? 2 : 1,
         ),
         boxShadow: [
           if (isHighlight)
             BoxShadow(
-              color: Colors.purple.withValues(alpha: 0.1),
+              color: accentColor.withValues(alpha: 0.12),
               blurRadius: 16,
               offset: const Offset(0, 6),
             ),
@@ -427,11 +451,11 @@ class _AdminSubscriptionViewState extends State<AdminSubscriptionView> {
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               margin: const EdgeInsets.only(bottom: 12),
               decoration: BoxDecoration(
-                color: Colors.purple,
+                color: accentColor,
                 borderRadius: BorderRadius.circular(6),
               ),
               child: const Text(
-                'MÁS POPULAR',
+                'RECOMENDADO',
                 style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
               ),
             ),
@@ -449,6 +473,17 @@ class _AdminSubscriptionViewState extends State<AdminSubscriptionView> {
               Text(period, style: theme.bodySmall.override(color: theme.secondaryText)),
             ],
           ),
+          if (priceSubtitle != null && priceSubtitle.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              priceSubtitle,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w500,
+                color: theme.secondaryText,
+              ),
+            ),
+          ],
           const SizedBox(height: 16),
           Divider(color: theme.alternate),
           const SizedBox(height: 16),

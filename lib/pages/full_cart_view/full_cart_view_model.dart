@@ -7,6 +7,7 @@ import 'package:baul_pandora/flutter_flow/flutter_flow_util.dart';
 import 'package:baul_pandora/backend/supabase/supabase.dart';
 import 'package:baul_pandora/services/cart_service.dart';
 import 'package:baul_pandora/services/exchange_rate_service.dart';
+import 'package:baul_pandora/services/store_theme_service.dart';
 import 'package:flutter/material.dart';
 
 class FullCartViewModel extends ChangeNotifier {
@@ -23,6 +24,7 @@ class FullCartViewModel extends ChangeNotifier {
   double selectedTotal = 0.0;
   List<Map<String, dynamic>> selectedItemsDetails = [];
   double bcvRate = 0.0;
+  String? appliedCouponCode;
 
   double get bcvRateGetter => bcvRate;
   double get subtotal => selectedTotal + precioTotalApartadosSeleccionados;
@@ -38,12 +40,22 @@ class FullCartViewModel extends ChangeNotifier {
     topNavModel = createModel(context, () => TopNavModel());
     gradientButtonModel = createModel(context, () => GradientButtonModel());
     loadingListModel = createModel(context, () => LoadingListModel());
+    // Preseleccionar los ítems del carrito por defecto al abrir para reducir fricción
+    if (selectedItemIds.isEmpty && FFAppState().itemsCarrito.isNotEmpty) {
+      selectedItemIds = FFAppState()
+          .itemsCarrito
+          .map((e) => e.idProducto)
+          .where((id) => id.isNotEmpty)
+          .toSet();
+      updateSelectedTotal();
+    }
     updateBcvRate();
   }
 
   Future<void> updateBcvRate() async {
     try {
-      bcvRate = await ExchangeRateService.instance.getBcvRate();
+      bcvRate = await ExchangeRateService.instance
+          .getEffectiveRateForStore(StoreThemeService.instance.currentStore);
     } catch (e) {
       debugPrint('Error updating BCV rate: $e');
     } finally {
@@ -97,8 +109,6 @@ class FullCartViewModel extends ChangeNotifier {
   }
 
   Future<void> updateSelectedTotal() async {
-    debugPrint(
-        'DEBUG: Iniciando updateSelectedTotal. Items seleccionados: $selectedItemIds');
     if (selectedItemIds.isEmpty) {
       selectedTotal = 0.0;
       selectedItemsDetails = [];
@@ -111,37 +121,35 @@ class FullCartViewModel extends ChangeNotifier {
           .itemsCarrito
           .where((i) => selectedItemIds.contains(i.idProducto))
           .toList();
-      debugPrint('DEBUG: Items en carrito filtrados: ${itemsInCart.length}');
 
       final idsString = '(${selectedItemIds.map((id) => '"$id"').join(',')})';
-      debugPrint('DEBUG: Query productos para IDs: $idsString');
       final response = await SupaFlow.client
           .from('productos')
-          .select('id, nombre, precio')
+          .select('id, nombre, precio, stock, categorias')
           .filter('id', 'in', idsString);
 
       Map<String, dynamic> productDataMap = {};
       for (var row in (response as List)) {
         productDataMap[row['id']] = row;
       }
-      debugPrint('DEBUG: Productos encontrados: ${productDataMap.length}');
 
       double total = 0.0;
       List<Map<String, dynamic>> details = [];
 
       for (var item in itemsInCart) {
         final product = productDataMap[item.idProducto];
-        if (product != null) {
+        if (product != null && ((product['stock'] as num?)?.toInt() ?? 0) > 0) {
           double price = (product['precio'] as num).toDouble();
           int qty = item.cantidad;
           total += price * qty;
 
           details.add({
-            'id': product['id'], // Added ID
+            'id': product['id'],
             'nombre': product['nombre'],
             'precio': price,
             'cantidad': qty,
             'subtotal': price * qty,
+            'categorias': product['categorias'] ?? const [],
           });
         }
       }

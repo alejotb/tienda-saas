@@ -243,6 +243,10 @@ class _FullCartViewWidgetState extends State<FullCartViewWidget> {
             totalPagado: model.totalPagado,
             total: model.total,
             bcvRate: model.bcvRateGetter,
+            initialCouponCode: model.appliedCouponCode,
+            onCouponChanged: (code) {
+              model.appliedCouponCode = code;
+            },
             onApartar: _storeAllowsApartados ? () => _navigateToApartadoPayment() : null,
             onApartadoCreado: () {
               _model.validateCartStock(context);
@@ -255,6 +259,9 @@ class _FullCartViewWidgetState extends State<FullCartViewWidget> {
                 queryParameters: {
                   'subPage': 'false',
                   'subPageName': 'Checkout',
+                  if (model.appliedCouponCode != null &&
+                      model.appliedCouponCode!.trim().isNotEmpty)
+                    'couponCode': model.appliedCouponCode!.trim(),
                   'productIdsJson': jsonEncode([
                     ...model.selectedItemsDetails.map((item) => {
                           'id': item['idProducto'] ?? item['id'],

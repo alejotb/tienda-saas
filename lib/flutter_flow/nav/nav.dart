@@ -21,6 +21,7 @@ import 'package:baul_pandora/pages/administracion/admin_despachos_page.dart';
 import 'package:baul_pandora/pages/administracion/admin_inventario_page.dart';
 import 'package:baul_pandora/pages/administracion/admin_integraciones_page.dart';
 import 'package:baul_pandora/pages/administracion/admin_dashboard_page.dart';
+import 'package:baul_pandora/pages/administracion/components/admin_shell.dart';
 import 'package:baul_pandora/pages/store_register/store_register_widget.dart';
 import 'package:baul_pandora/services/notification_service.dart';
 import 'package:baul_pandora/services/store_service.dart';
@@ -424,6 +425,10 @@ GoRouter createRouter(AppStateNotifier appStateNotifier) => GoRouter(
               'productIdsJson',
               ParamType.String,
             ),
+            couponCode: params.getParam<String>(
+              'couponCode',
+              ParamType.String,
+            ),
           ),
         ),
         FFRoute(
@@ -457,7 +462,12 @@ GoRouter createRouter(AppStateNotifier appStateNotifier) => GoRouter(
             if (!appStateNotifier.hasAdminAccess) {
               return _adminGuardFallback(appStateNotifier);
             }
-            return const AdminDashboardPage();
+            final sectionKey = params.getParam<String>('section', ParamType.String);
+            return AdminDashboardPage(
+              initialSection: sectionKey != null
+                  ? adminSectionFromKey(sectionKey)
+                  : AdminSection.resumen,
+            );
           },
         ),
         FFRoute(
@@ -467,9 +477,7 @@ GoRouter createRouter(AppStateNotifier appStateNotifier) => GoRouter(
             if (!appStateNotifier.hasAdminAccess) {
               return _adminGuardFallback(appStateNotifier);
             }
-            return params.isEmpty
-                ? const NavBarPage(initialPage: 'adminPagos')
-                : const AdminPagosPage();
+            return const AdminDashboardPage(initialSection: AdminSection.pagos);
           },
         ),
         FFRoute(
@@ -479,9 +487,8 @@ GoRouter createRouter(AppStateNotifier appStateNotifier) => GoRouter(
             if (!appStateNotifier.hasAdminAccess) {
               return _adminGuardFallback(appStateNotifier);
             }
-            return params.isEmpty
-                ? const NavBarPage(initialPage: 'adminDespachos')
-                : const AdminDespachosPage();
+            return const AdminDashboardPage(
+                initialSection: AdminSection.despachos);
           },
         ),
         FFRoute(
@@ -491,9 +498,7 @@ GoRouter createRouter(AppStateNotifier appStateNotifier) => GoRouter(
             if (!appStateNotifier.hasAdminAccess) {
               return _adminGuardFallback(appStateNotifier);
             }
-            return params.isEmpty
-                ? const NavBarPage(initialPage: 'adminInventario')
-                : const AdminInventarioPage();
+            return const AdminInventarioPage();
           },
         ),
         FFRoute(
@@ -503,9 +508,7 @@ GoRouter createRouter(AppStateNotifier appStateNotifier) => GoRouter(
             if (!appStateNotifier.hasAdminAccess) {
               return _adminGuardFallback(appStateNotifier);
             }
-            return params.isEmpty
-                ? const NavBarPage(initialPage: 'adminAuditoria')
-                : const AdminAuditoriaPage();
+            return const AdminAuditoriaPage();
           },
         ),
         FFRoute(
@@ -530,9 +533,7 @@ GoRouter createRouter(AppStateNotifier appStateNotifier) => GoRouter(
             if (!appStateNotifier.hasAdminAccess) {
               return _adminGuardFallback(appStateNotifier);
             }
-            return params.isEmpty
-                ? const NavBarPage(initialPage: 'administracion')
-                : const AdministracionWidget();
+            return const AdministracionWidget();
           },
         ),
         FFRoute(
@@ -542,9 +543,7 @@ GoRouter createRouter(AppStateNotifier appStateNotifier) => GoRouter(
             if (!appStateNotifier.hasAdminAccess) {
               return _adminGuardFallback(appStateNotifier);
             }
-            return params.isEmpty
-                ? const NavBarPage(initialPage: 'administracion')
-                : const AdministracionWidget();
+            return const AdministracionWidget();
           },
         ),
       ].map((r) => r.toRoute(appStateNotifier)).toList(),

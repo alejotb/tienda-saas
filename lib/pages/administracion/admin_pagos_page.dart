@@ -10,7 +10,9 @@ import 'package:baul_pandora/pages/administracion/components/admin_order_details
 import 'package:baul_pandora/pages/administracion/components/admin_cash_close_dialog.dart';
 
 class AdminPagosPage extends StatefulWidget {
-  const AdminPagosPage({super.key});
+  const AdminPagosPage({super.key, this.embeddedInShell = false});
+
+  final bool embeddedInShell;
 
   static String routeName = 'adminPagos';
   static String routePath = '/adminPagos';
@@ -313,6 +315,112 @@ class _AdminPagosPageState extends State<AdminPagosPage> {
   Widget build(BuildContext context) {
     final theme = FlutterFlowTheme.of(context);
 
+    final content = _isLoading
+        ? const Center(child: CircularProgressIndicator())
+        : DefaultTabController(
+            length: 2,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Cabecera con Título y Tabs
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Confirmación de Pagos',
+                          style: theme.headlineMedium.override(
+                            fontFamily: 'Inter',
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () => AdminCashCloseDialog.show(context),
+                        icon: const Icon(
+                          Icons.point_of_sale_rounded,
+                          size: 18,
+                        ),
+                        label: const Text('Cuadre de Caja'),
+                        style: OutlinedButton.styleFrom(
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      IconButton(
+                        icon: const Icon(Icons.refresh_rounded),
+                        tooltip: 'Actualizar pagos',
+                        onPressed: _fetchData,
+                      ),
+                    ],
+                  ),
+                ),
+
+                // TabBar principal
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                  child: TabBar(
+                    labelColor: theme.primary,
+                    unselectedLabelColor: theme.secondaryText,
+                    indicatorColor: theme.primary,
+                    indicatorWeight: 3,
+                    labelStyle: theme.bodyMedium.override(
+                      fontFamily: 'Inter',
+                      fontWeight: FontWeight.bold,
+                    ),
+                    tabs: [
+                      Tab(
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.shopping_bag_outlined, size: 18),
+                            const SizedBox(width: 8),
+                            Text('Pagos Regulares (${_ordersToConfirm.length})'),
+                          ],
+                        ),
+                      ),
+                      Tab(
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.bookmark_outline_rounded, size: 18),
+                            const SizedBox(width: 8),
+                            Text('Abonos Apartado (${_apartadosToConfirm.length})'),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: 8),
+
+                // Barra de Filtros, Búsqueda y Ordenamiento
+                _buildFilterToolbar(theme),
+
+                const Divider(height: 1),
+
+                // Vistas de Contenido por Tab
+                Expanded(
+                  child: TabBarView(
+                    children: [
+                      _buildOrdersList(_ordersToConfirm, 'pagos regulares'),
+                      _buildOrdersList(_apartadosToConfirm, 'abonos de apartado'),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+
+    if (widget.embeddedInShell) {
+      return content;
+    }
+
     return Scaffold(
       key: scaffoldKey,
       backgroundColor: theme.primaryBackground,
@@ -322,109 +430,7 @@ class _AdminPagosPageState extends State<AdminPagosPage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const TopNavWidget(),
-            Expanded(
-              child: _isLoading
-                  ? const Center(child: CircularProgressIndicator())
-                  : DefaultTabController(
-                      length: 2,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          // Cabecera con Título y Tabs
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    'Confirmación de Pagos',
-                                    style: theme.headlineMedium.override(
-                                      fontFamily: 'Inter',
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ),
-                                OutlinedButton.icon(
-                                  onPressed: () =>
-                                      AdminCashCloseDialog.show(context),
-                                  icon: const Icon(
-                                      Icons.point_of_sale_rounded,
-                                      size: 18),
-                                  label: const Text('Cuadre de Caja'),
-                                  style: OutlinedButton.styleFrom(
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 4),
-                                IconButton(
-                                  icon: const Icon(Icons.refresh_rounded),
-                                  tooltip: 'Actualizar pagos',
-                                  onPressed: _fetchData,
-                                ),
-                              ],
-                            ),
-                          ),
-
-                          // TabBar principal
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                            child: TabBar(
-                              labelColor: theme.primary,
-                              unselectedLabelColor: theme.secondaryText,
-                              indicatorColor: theme.primary,
-                              indicatorWeight: 3,
-                              labelStyle: theme.bodyMedium.override(
-                                fontFamily: 'Inter',
-                                fontWeight: FontWeight.bold,
-                              ),
-                              tabs: [
-                                Tab(
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      const Icon(Icons.shopping_bag_outlined, size: 18),
-                                      const SizedBox(width: 8),
-                                      Text('Pagos Regulares (${_ordersToConfirm.length})'),
-                                    ],
-                                  ),
-                                ),
-                                Tab(
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      const Icon(Icons.bookmark_outline_rounded, size: 18),
-                                      const SizedBox(width: 8),
-                                      Text('Abonos Apartado (${_apartadosToConfirm.length})'),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-
-                          const SizedBox(height: 8),
-
-                          // Barra de Filtros, Búsqueda y Ordenamiento
-                          _buildFilterToolbar(theme),
-
-                          const Divider(height: 1),
-
-                          // Vistas de Contenido por Tab
-                          Expanded(
-                            child: TabBarView(
-                              children: [
-                                _buildOrdersList(_ordersToConfirm, 'pagos regulares'),
-                                _buildOrdersList(_apartadosToConfirm, 'abonos de apartado'),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-            ),
+            Expanded(child: content),
           ],
         ),
       ),

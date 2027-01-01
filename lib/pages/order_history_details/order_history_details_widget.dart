@@ -196,6 +196,47 @@ class _OrderHistoryDetailsWidgetState extends State<OrderHistoryDetailsWidget>
                     model: _model.topNavModel,
                     updateCallback: () => safeSetState(() {}),
                     child: const TopNavWidget(),
+                  )
+                else
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: FlutterFlowTheme.of(context).secondaryBackground,
+                      border: Border(
+                        bottom: BorderSide(
+                          color: FlutterFlowTheme.of(context).alternate,
+                        ),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        TextButton.icon(
+                          onPressed: () => context.safePop(),
+                          icon: Icon(
+                            Icons.arrow_back_rounded,
+                            size: 20,
+                            color: FlutterFlowTheme.of(context).primaryText,
+                          ),
+                          label: Text(
+                            'Mis pedidos',
+                            style: GoogleFonts.inter(
+                              fontWeight: FontWeight.w600,
+                              color: FlutterFlowTheme.of(context).primaryText,
+                            ),
+                          ),
+                        ),
+                        const Spacer(),
+                        Text(
+                          'Detalle del pedido',
+                          style: GoogleFonts.interTight(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: FlutterFlowTheme.of(context).primaryText,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 Align(
                   alignment: const AlignmentDirectional(0.0, 0.0),

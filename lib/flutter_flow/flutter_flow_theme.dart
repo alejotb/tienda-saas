@@ -56,6 +56,51 @@ abstract class FlutterFlowTheme {
   late Color error;
   late Color info;
 
+  /// High-contrast foreground color guaranteed legible over `primary`.
+  Color get onPrimary =>
+      primary.computeLuminance() > 0.45 ? const Color(0xFF0F172A) : Colors.white;
+
+  /// Unified brand green strictly reserved for WhatsApp CTAs.
+  Color get whatsappGreen => const Color(0xFF16A34A);
+
+  /// Platform-fixed Bottekia Indigo (never overridden by store tenant colors).
+  Color get platformPrimary => this is DarkModeTheme
+      ? const Color(0xFF818CF8)
+      : const Color(0xFF4F46E5);
+
+  /// Elevated surface for popovers, sticky bars, and raised overlays.
+  Color get elevatedSurface => this is DarkModeTheme
+      ? const Color(0xFF1E2732)
+      : const Color(0xFFFFFFFF);
+
+  Color get successContainer => this is DarkModeTheme
+      ? const Color(0xFF14532D)
+      : const Color(0xFFDCFCE7);
+
+  Color get onSuccessContainer => this is DarkModeTheme
+      ? const Color(0xFFDCFCE7)
+      : const Color(0xFF14532D);
+
+  Color get warningContainer => this is DarkModeTheme
+      ? const Color(0xFF78350F)
+      : const Color(0xFFFEF3C7);
+
+  Color get onWarningContainer => this is DarkModeTheme
+      ? const Color(0xFFFEF3C7)
+      : const Color(0xFF78350F);
+
+  Color get errorContainer => this is DarkModeTheme
+      ? const Color(0xFF7F1D1D)
+      : const Color(0xFFFEE2E2);
+
+  Color get onErrorContainer => this is DarkModeTheme
+      ? const Color(0xFFFEE2E2)
+      : const Color(0xFF7F1D1D);
+
+  Color get storeContainer => primary.withValues(
+        alpha: this is DarkModeTheme ? 0.18 : 0.10,
+      );
+
   FFDesignTokens get designToken => FFDesignTokens(this);
 
   @Deprecated('Use displaySmallFamily instead')
@@ -147,39 +192,39 @@ class LightModeTheme extends FlutterFlowTheme {
   @override
   Color get primary => StoreThemeService.instance.currentStore != null
       ? StoreThemeService.instance.primaryColor
-      : const Color(0xFF4B39EF);
+      : const Color(0xFF4F46E5);
   set primary(Color value) {}
 
   @override
   Color get secondary => StoreThemeService.instance.currentStore != null
       ? StoreThemeService.instance.secondaryColor
-      : const Color(0xFF39D2C0);
+      : const Color(0xFF0EA5E9);
   set secondary(Color value) {}
 
   late Color tertiary = const Color(0xFFEE8B60);
-  late Color alternate = const Color(0xFFE0E3E7);
-  late Color primaryText = const Color(0xFF14181B);
-  late Color secondaryText = const Color(0xFF57636C);
-  late Color primaryBackground = const Color(0xFFF1F4F8);
+  late Color alternate = const Color(0xFFE2E8F0);
+  late Color primaryText = const Color(0xFF0F172A);
+  late Color secondaryText = const Color(0xFF64748B);
+  late Color primaryBackground = const Color(0xFFF8FAFC);
   late Color secondaryBackground = const Color(0xFFFFFFFF);
 
   @override
   Color get accent1 => StoreThemeService.instance.currentStore != null
-      ? StoreThemeService.instance.primaryColor.withValues(alpha: 0.3)
-      : const Color(0x4C4B39EF);
+      ? StoreThemeService.instance.primaryColor.withValues(alpha: 0.14)
+      : const Color(0x244F46E5);
   set accent1(Color value) {}
 
   @override
   Color get accent2 => StoreThemeService.instance.currentStore != null
-      ? StoreThemeService.instance.secondaryColor.withValues(alpha: 0.3)
-      : const Color(0x4D39D2C0);
+      ? StoreThemeService.instance.secondaryColor.withValues(alpha: 0.16)
+      : const Color(0x280EA5E9);
   set accent2(Color value) {}
 
-  late Color accent3 = const Color(0x4DEE8B60);
+  late Color accent3 = const Color(0x29EE8B60);
   late Color accent4 = const Color(0xCCFFFFFF);
-  late Color success = const Color(0xFF249689);
-  late Color warning = const Color(0xFFF9CF58);
-  late Color error = const Color(0xFFFF5963);
+  late Color success = const Color(0xFF15803D);
+  late Color warning = const Color(0xFFB45309);
+  late Color error = const Color(0xFFDC2626);
   late Color info = const Color(0xFFFFFFFF);
 }
 
@@ -354,39 +399,39 @@ class DarkModeTheme extends FlutterFlowTheme {
   @override
   Color get primary => StoreThemeService.instance.currentStore != null
       ? StoreThemeService.instance.darkPrimaryColor
-      : const Color(0xFF6366F1);
+      : const Color(0xFF818CF8);
   set primary(Color value) {}
 
   @override
   Color get secondary => StoreThemeService.instance.currentStore != null
       ? StoreThemeService.instance.darkSecondaryColor
-      : const Color(0xFF39D2C0);
+      : const Color(0xFF34D399);
   set secondary(Color value) {}
 
   late Color tertiary = const Color(0xFFEE8B60);
-  late Color alternate = const Color(0xFF262D34);
-  late Color primaryText = const Color(0xFFFFFFFF);
-  late Color secondaryText = const Color(0xFF95A1AC);
-  late Color primaryBackground = const Color(0xFF1D2428);
-  late Color secondaryBackground = const Color(0xFF14181B);
+  late Color alternate = const Color(0xFF2A3544);
+  late Color primaryText = const Color(0xFFF8FAFC);
+  late Color secondaryText = const Color(0xFF94A3B8);
+  late Color primaryBackground = const Color(0xFF0F1419);
+  late Color secondaryBackground = const Color(0xFF171E26);
 
   @override
   Color get accent1 => StoreThemeService.instance.currentStore != null
-      ? StoreThemeService.instance.darkPrimaryColor.withValues(alpha: 0.3)
-      : const Color(0x4C6366F1);
+      ? StoreThemeService.instance.darkPrimaryColor.withValues(alpha: 0.22)
+      : const Color(0x38818CF8);
   set accent1(Color value) {}
 
   @override
   Color get accent2 => StoreThemeService.instance.currentStore != null
-      ? StoreThemeService.instance.darkSecondaryColor.withValues(alpha: 0.3)
-      : const Color(0x4D39D2C0);
+      ? StoreThemeService.instance.darkSecondaryColor.withValues(alpha: 0.22)
+      : const Color(0x3834D399);
   set accent2(Color value) {}
 
-  late Color accent3 = const Color(0x4DEE8B60);
-  late Color accent4 = const Color(0xB2262D34);
-  late Color success = const Color(0xFF249689);
-  late Color warning = const Color(0xFFF9CF58);
-  late Color error = const Color(0xFFFF5963);
+  late Color accent3 = const Color(0x38EE8B60);
+  late Color accent4 = const Color(0xCC1E2732);
+  late Color success = const Color(0xFF4ADE80);
+  late Color warning = const Color(0xFFFBBF24);
+  late Color error = const Color(0xFFF87171);
   late Color info = const Color(0xFFFFFFFF);
 }
 

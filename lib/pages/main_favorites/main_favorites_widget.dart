@@ -1,18 +1,23 @@
+import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:provider/provider.dart';
+
 import 'package:baul_pandora/backend/supabase/supabase.dart';
-import 'package:baul_pandora/components/empty_products/empty_products_widget.dart';
-import 'package:baul_pandora/components/loading_list/loading_list_widget.dart';
-import 'package:baul_pandora/components/product_list_view/product_list_view_widget.dart';
+import 'package:baul_pandora/components/product_card/bottekia_product_card.dart';
 import 'package:baul_pandora/components/top_nav/top_nav_widget.dart';
 import 'package:baul_pandora/flutter_flow/flutter_flow_theme.dart';
 import 'package:baul_pandora/flutter_flow/flutter_flow_util.dart';
-import 'package:baul_pandora/services/favorites_service.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter/scheduler.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:provider/provider.dart';
+import 'package:baul_pandora/pages/main_home_page/components/product_list_area.dart';
+import 'package:baul_pandora/pages/main_home_page/main_home_page_widget.dart';
+import 'package:baul_pandora/services/discount_service.dart';
+import 'package:baul_pandora/services/exchange_rate_service.dart';
+import 'package:baul_pandora/services/store_theme_service.dart';
+
 import 'main_favorites_model.dart';
 export 'main_favorites_model.dart';
 
+/// Página de Favoritos modernizada con `BottekiaProductCard`, grid responsivo
+/// 2–4 columnas, doble moneda USD + BCV y estado vacío con CTA al catálogo.
 class MainFavoritesWidget extends StatefulWidget {
   const MainFavoritesWidget({super.key});
 
@@ -25,267 +30,241 @@ class MainFavoritesWidget extends StatefulWidget {
 
 class _MainFavoritesWidgetState extends State<MainFavoritesWidget> {
   late MainFavoritesModel _model;
-
-  final scaffoldKey = GlobalKey<ScaffoldState>();
+  double _effectiveRate = 0.0;
+  List<DiscountRule> _activeDiscounts = [];
 
   @override
   void initState() {
     super.initState();
     _model = createModel(context, () => MainFavoritesModel());
+    _loadMeta();
+  }
 
-    // On page load action.
-    SchedulerBinding.instance.addPostFrameCallback((_) async {
-      // Favorites are now handled by FavoritesService and synchronized on login.
+  Future<void> _loadMeta() async {
+    final store = StoreThemeService.instance.currentStore;
+    final storeId = store?.id ?? FFAppState().activeStoreId;
+    final rate =
+        await ExchangeRateService.instance.getEffectiveRateForStore(store);
+    final rules = storeId.isNotEmpty
+        ? await DiscountService.instance.getActiveRulesForStore(storeId)
+        : <DiscountRule>[];
+    if (!mounted) return;
+    setState(() {
+      _effectiveRate = rate;
+      _activeDiscounts = rules;
     });
+  }
+
+  Future<List<ProductosRow>> _fetchFavoriteProducts(
+    List<String> favoriteIds,
+    String activeStoreId,
+  ) async {
+    if (favoriteIds.isEmpty) return [];
+    try {
+      var query = SupaFlow.client
+          .from('productos')
+          .select(kCatalogCardColumns)
+          .inFilter('id', favoriteIds)
+          .eq('activo', true);
+      if (activeStoreId.isNotEmpty) {
+        query = query.eq('tienda_id', activeStoreId);
+      }
+      final res = await query;
+      final byId = {
+        for (final item in (res as List))
+          item['id'].toString():
+              ProductosRow(Map<String, dynamic>.from(item as Map)),
+      };
+      return favoriteIds
+          .where((id) => byId.containsKey(id))
+          .map((id) => byId[id]!)
+          .toList();
+    } catch (e) {
+      debugPrint('Error cargando favoritos: $e');
+      return [];
+    }
   }
 
   @override
   void dispose() {
     _model.dispose();
-
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    context.watch<FFAppState>();
+    final appState = context.watch<FFAppState>();
+    final theme = FlutterFlowTheme.of(context);
+    final favoriteIds = appState.itemsFavoritos.toList();
+    final screenWidth = MediaQuery.sizeOf(context).width;
 
-    return GestureDetector(
-      onTap: () {
-        FocusScope.of(context).unfocus();
-        FocusManager.instance.primaryFocus?.unfocus();
-      },
-      child: Scaffold(
-        key: scaffoldKey,
-        backgroundColor: FlutterFlowTheme.of(context).primaryBackground,
-        appBar: AppBar(
-          backgroundColor: FlutterFlowTheme.of(context).primaryBackground,
-          automaticallyImplyLeading: false,
-          title: const Text(''),
-          actions: const [],
-          centerTitle: false,
-          elevation: 0.0,
-        ),
-        body: SafeArea(
-          top: true,
-          child: Container(
-            child: Column(
-              mainAxisSize: MainAxisSize.max,
-              children: [
-                if (responsiveVisibility(
-                  context: context,
-                  phone: false,
-                ))
-                  wrapWithModel(
-                    model: _model.topNavModel,
-                    updateCallback: () => safeSetState(() {}),
-                    child: const TopNavWidget(),
-                  ),
-                Padding(
-                  padding: const EdgeInsetsDirectional.fromSTEB(16.0, 16.0, 0.0, 0.0),
+    return Scaffold(
+      backgroundColor: theme.primaryBackground,
+      body: SafeArea(
+        child: Column(
+          children: [
+            wrapWithModel(
+              model: _model.topNavModel,
+              updateCallback: () => safeSetState(() {}),
+              child: const TopNavWidget(),
+            ),
+            Expanded(
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1280),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        children: [
-                          GestureDetector(
-                            onTap: () => context.goNamed('mainHomePage'),
-                            child: Text(
-                              'Inicio',
-                              style: FlutterFlowTheme.of(context).labelSmall.override(
-                                    fontFamily: 'Inter',
-                                    color: FlutterFlowTheme.of(context).secondaryText,
-                                  ),
-                            ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 8.0),
-                            child: Text(
-                              '>',
-                              style: FlutterFlowTheme.of(context).labelSmall,
-                            ),
-                          ),
-                          Text(
-                            'Favoritos',
-                            style: FlutterFlowTheme.of(context).labelSmall.override(
-                                  fontFamily: 'Inter',
-                                  color: FlutterFlowTheme.of(context).primaryText,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                          ),
-                        ],
-                      ),
                       Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 8.0),
-                        child: Text(
-                          'Mis favoritos',
-                          style: FlutterFlowTheme.of(context).displaySmall.override(
-                                font: GoogleFonts.interTight(
-                                  fontWeight:
-                                      FlutterFlowTheme.of(context).displaySmall.fontWeight,
-                                  fontStyle:
-                                      FlutterFlowTheme.of(context).displaySmall.fontStyle,
-                                ),
-                                letterSpacing: 0.0,
-                                fontWeight:
-                                    FlutterFlowTheme.of(context).displaySmall.fontWeight,
-                                fontStyle:
-                                    FlutterFlowTheme.of(context).displaySmall.fontStyle,
+                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                        child: Row(
+                          children: [
+                            Text(
+                              'Mis Favoritos',
+                              style: GoogleFonts.interTight(
+                                fontSize: 24,
+                                fontWeight: FontWeight.w700,
+                                color: theme.primaryText,
                               ),
+                            ),
+                            const SizedBox(width: 10),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: theme.secondaryBackground,
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(color: theme.alternate),
+                              ),
+                              child: Text(
+                                '${favoriteIds.length}',
+                                style: GoogleFonts.inter(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: theme.primary,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
+                      ),
+                      Expanded(
+                        child: favoriteIds.isEmpty
+                            ? _buildEmptyFavorites(theme)
+                            : FutureBuilder<List<ProductosRow>>(
+                                future: _fetchFavoriteProducts(
+                                  favoriteIds,
+                                  appState.activeStoreId,
+                                ),
+                                builder: (context, snapshot) {
+                                  if (!snapshot.hasData) {
+                                    return Center(
+                                      child: CircularProgressIndicator(
+                                        color: theme.primary,
+                                      ),
+                                    );
+                                  }
+                                  final products = snapshot.data!;
+                                  if (products.isEmpty) {
+                                    return _buildEmptyFavorites(theme);
+                                  }
+                                  final cols = screenWidth >= 1120
+                                      ? 4
+                                      : (screenWidth >= 760 ? 3 : 2);
+                                  return GridView.builder(
+                                    padding: const EdgeInsets.all(16),
+                                    itemCount: products.length,
+                                    gridDelegate:
+                                        SliverGridDelegateWithFixedCrossAxisCount(
+                                      crossAxisCount: cols,
+                                      crossAxisSpacing: 12,
+                                      mainAxisSpacing: 12,
+                                      childAspectRatio:
+                                          screenWidth < 460 ? 0.56 : 0.68,
+                                    ),
+                                    itemBuilder: (context, idx) =>
+                                        BottekiaProductCard(
+                                      product: products[idx],
+                                      mode: BottekiaCardMode.classicGrid,
+                                      activeDiscounts: _activeDiscounts,
+                                      effectiveRate: _effectiveRate,
+                                    ),
+                                  );
+                                },
+                              ),
                       ),
                     ],
                   ),
                 ),
-                Expanded(
-                  child: Align(
-                    alignment: const AlignmentDirectional(0.0, -1.0),
-                  child: Container(
-                    width: double.infinity,
-                    constraints: const BoxConstraints(
-                      maxWidth: 1170.0,
-                    ),
-                    decoration: BoxDecoration(
-                      color: FlutterFlowTheme.of(context).primaryBackground,
-                    ),
-                    child: Container(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.max,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Padding(
-                            padding: const EdgeInsetsDirectional.fromSTEB(
-                                16.0, 4.0, 0.0, 0.0),
-                            child: Text(
-                              'A continuación se muestran los artículos que ha marcado como favoritos.',
-                              style: FlutterFlowTheme.of(context)
-                                  .labelMedium
-                                  .override(
-                                    font: GoogleFonts.inter(
-                                      fontWeight: FlutterFlowTheme.of(context)
-                                          .labelMedium
-                                          .fontWeight,
-                                      fontStyle: FlutterFlowTheme.of(context)
-                                          .labelMedium
-                                          .fontStyle,
-                                    ),
-                                    letterSpacing: 0.0,
-                                    fontWeight: FlutterFlowTheme.of(context)
-                                        .labelMedium
-                                        .fontWeight,
-                                    fontStyle: FlutterFlowTheme.of(context)
-                                        .labelMedium
-                                        .fontStyle,
-                                  ),
-                            ),
-                          ),
-                          Expanded(
-                            child: Padding(
-                              padding: const EdgeInsetsDirectional.fromSTEB(
-                                  0.0, 0.0, 0.0, 32.0),
-                            child: Builder(
-                              builder: (context) {
-                                final idFavoritos =
-                                    FFAppState().itemsFavoritos.toList();
-                                if (idFavoritos.isEmpty) {
-                                  return Center(
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(16.0),
-                                      child: EmptyProductsWidget(),
-                                    ),
-                                  );
-                                }
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
-                                final activeStoreId =
-                                    FFAppState().activeStoreId.trim();
-
-                                return FutureBuilder<List<ProductosRow>>(
-                                  future: () async {
-                                    var query = SupaFlow.client
-                                        .from('productos')
-                                        .select(
-                                            'id, tienda_id, nombre, precio, stock, image_path, categorias, activo, es_variacion, es_variable, created_at')
-                                        .inFilter('id', idFavoritos)
-                                        .eq('activo', true);
-                                    if (activeStoreId.isNotEmpty) {
-                                      query =
-                                          query.eq('tienda_id', activeStoreId);
-                                    }
-                                    final rows = await query;
-                                    final byId = <String, ProductosRow>{};
-                                    for (final raw in (rows as List<dynamic>)) {
-                                      final row = ProductosRow(
-                                          Map<String, dynamic>.from(
-                                              raw as Map));
-                                      byId[row.id] = row;
-                                    }
-                                    // Preservar el orden de favoritos del usuario
-                                    return idFavoritos
-                                        .map((id) => byId[id])
-                                        .whereType<ProductosRow>()
-                                        .toList();
-                                  }(),
-                                  builder: (context, snapshot) {
-                                    if (!snapshot.hasData) {
-                                      return Center(
-                                        child: SizedBox(
-                                          width: 50.0,
-                                          height: 50.0,
-                                          child: CircularProgressIndicator(
-                                            valueColor:
-                                                AlwaysStoppedAnimation<Color>(
-                                              FlutterFlowTheme.of(context)
-                                                  .primary,
-                                            ),
-                                          ),
-                                        ),
-                                      );
-                                    }
-
-                                    final products = snapshot.data!;
-                                    if (products.isEmpty) {
-                                      return Center(
-                                        child: Padding(
-                                          padding: const EdgeInsets.all(16.0),
-                                          child: EmptyProductsWidget(),
-                                        ),
-                                      );
-                                    }
-
-                                    return ListView.builder(
-                                      padding: EdgeInsets.zero,
-                                      scrollDirection: Axis.vertical,
-                                      physics:
-                                          const AlwaysScrollableScrollPhysics(),
-                                      itemCount: products.length,
-                                      itemBuilder: (context, index) {
-                                        final product = products[index];
-                                        return ProductListViewWidget(
-                                          key: Key('fav_${product.id}'),
-                                          favorited: true,
-                                          productRef: product,
-                                          action: () async {
-                                            await FavoritesService.instance
-                                                .toggleFavorite(product.id);
-                                            safeSetState(() {});
-                                          },
-                                        );
-                                      },
-                                    );
-                                  },
-                                );
-                              },
-                            ),
-                          ),
-                        ),
-                        ],
-                      ),
-                    ),
-                  ),
+  Widget _buildEmptyFavorites(FlutterFlowTheme theme) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Container(
+          constraints: const BoxConstraints(maxWidth: 420),
+          padding: const EdgeInsets.all(28),
+          decoration: BoxDecoration(
+            color: theme.secondaryBackground,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: theme.alternate),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 60,
+                height: 60,
+                decoration: BoxDecoration(
+                  color: theme.storeContainer,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(Icons.favorite_border_rounded,
+                    size: 30, color: theme.primary),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                'Aún no tienes favoritos guardados',
+                textAlign: TextAlign.center,
+                style: GoogleFonts.interTight(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: theme.primaryText,
                 ),
               ),
-              ],
-            ),
+              const SizedBox(height: 6),
+              Text(
+                'Toca el corazón en cualquier producto para guardarlo o recibir aviso si vuelve a tener stock.',
+                textAlign: TextAlign.center,
+                style: GoogleFonts.inter(
+                  fontSize: 13.5,
+                  color: theme.secondaryText,
+                ),
+              ),
+              const SizedBox(height: 18),
+              ElevatedButton(
+                onPressed: () =>
+                    context.goNamed(MainHomePageWidget.routeName),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: theme.primary,
+                  foregroundColor: theme.onPrimary,
+                  elevation: 0,
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 20, vertical: 12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                child: const Text('Explorar catálogo'),
+              ),
+            ],
           ),
         ),
       ),

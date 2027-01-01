@@ -12,6 +12,7 @@ import 'package:baul_pandora/index.dart';
 import 'checkout_full_page_widget.dart' show CheckoutFullPageWidget;
 import 'package:baul_pandora/services/agency_service.dart';
 import 'package:baul_pandora/services/cart_service.dart';
+import 'package:baul_pandora/services/discount_service.dart';
 import 'package:expandable/expandable.dart';
 import 'package:flutter/material.dart';
 
@@ -135,12 +136,46 @@ class CheckoutFullPageModel extends FlutterFlowModel<CheckoutFullPageWidget> {
   double get totalPrice {
     final bool isLiquidation = pedidoId != null;
     double baseTotal = isLiquidation ? pendingBalance : cartPrice;
+    if (!isLiquidation) {
+      baseTotal = (baseTotal - promoDiscount).clamp(0.0, double.infinity);
+    }
     if (saldoApartados != null && saldoApartados! > 0) {
       baseTotal = baseTotal - saldoApartados!;
     }
     return baseTotal > 0 ? baseTotal : 0.0;
   }
   double get totalPagado => 0.0;
+
+  String? couponCode;
+  List<DiscountRule> activeDiscountRules = [];
+
+  CartDiscountSummary get discountSummary {
+    if (activeDiscountRules.isEmpty || productosSeleccionados.isEmpty) {
+      return CartDiscountSummary(subtotalUsd: cartPrice);
+    }
+    final promoItems = productosSeleccionados
+        .where((item) => item['pedido_id'] == null)
+        .map((item) => CartPromoItem(
+              productId: (item['id'] ?? '').toString(),
+              unitPrice: (item['precio'] as num?)?.toDouble() ?? 0.0,
+              quantity: (item['cantidad'] as num?)?.toInt() ?? 1,
+              categoryIds: (item['categorias'] as List?)
+                      ?.map((e) => e.toString())
+                      .toList() ??
+                  const [],
+            ))
+        .toList();
+    return DiscountService.evaluateCartDiscounts(
+      items: promoItems,
+      rules: activeDiscountRules,
+      couponCode: couponCode,
+      userId: currentUserUid.isNotEmpty ? currentUserUid : null,
+      userLoyaltyPoints:
+          AppStateNotifier.instance.currentUserRow?.puntosLealtad ?? 0,
+    );
+  }
+
+  double get promoDiscount => discountSummary.totalDiscountUsd;
 
   Future<void> fetchPendingBalance() async {
     if (pedidoId == null) return;
@@ -162,15 +197,18 @@ class CheckoutFullPageModel extends FlutterFlowModel<CheckoutFullPageWidget> {
   double calculateTotal(double shippingPrice) {
     final bool isLiquidation = pedidoId != null;
     double baseTotal = isLiquidation ? pendingBalance : cartPrice;
-    
+    if (!isLiquidation) {
+      baseTotal = (baseTotal - promoDiscount).clamp(0.0, double.infinity);
+    }
+
     // Restar el saldo de apartados si existe
     if (saldoApartados != null && saldoApartados! > 0) {
       baseTotal = baseTotal - saldoApartados!;
     }
-    
+
     return (baseTotal > 0 ? baseTotal : 0.0) + shippingPrice;
   }
-  
+
   // ---------------------------------------
 
   Future<void> initializeProducts(String? productIdsJson) async {
@@ -190,13 +228,18 @@ class CheckoutFullPageModel extends FlutterFlowModel<CheckoutFullPageWidget> {
       return;
     }
 
-    // Obtener solo los productos seleccionados de la tienda activa
-    final productos = await ProductosTable().queryRows(
-      queryFn: (q) => q
-          .eq('tienda_id', storeId)
-          .eq('activo', true)
-          .inFilter('id', requestedIds),
-    );
+    // Obtener productos seleccionados y promociones activas en paralelo
+    final results = await Future.wait([
+      ProductosTable().queryRows(
+        queryFn: (q) => q
+            .eq('tienda_id', storeId)
+            .eq('activo', true)
+            .inFilter('id', requestedIds),
+      ),
+      DiscountService.instance.getActiveRulesForStore(storeId),
+    ]);
+    final productos = results[0] as List<ProductosRow>;
+    activeDiscountRules = results[1] as List<DiscountRule>;
 
     final byId = {for (final p in productos) p.id.trim(): p};
 
@@ -217,6 +260,7 @@ class CheckoutFullPageModel extends FlutterFlowModel<CheckoutFullPageWidget> {
           'nombre': p.nombre,
           'precio': p.precio,
           'cantidad': (item['cantidad'] as num?)?.toInt() ?? 1,
+          'categorias': p.categorias,
           'pedido_id': pid,
         });
       }

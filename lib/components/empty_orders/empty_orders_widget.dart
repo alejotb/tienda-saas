@@ -62,7 +62,7 @@ class _EmptyOrdersWidgetState extends State<EmptyOrdersWidget> {
         Text(
           valueOrDefault<String>(
             widget.title,
-            'No hay artículos en su cesta',
+            'Aún no tienes pedidos',
           ),
           style: FlutterFlowTheme.of(context).headlineMedium.override(
                 font: GoogleFonts.interTight(
@@ -83,7 +83,7 @@ class _EmptyOrdersWidgetState extends State<EmptyOrdersWidget> {
           child: Text(
             valueOrDefault<String>(
               widget.bodyText,
-              'Parece que su cesta está vacía, por favor añada cosas a su cesta para poder pagar.',
+              'Cuando realices una compra o apartado podrás hacer seguimiento de tu pedido aquí.',
             ),
             textAlign: TextAlign.center,
             style: FlutterFlowTheme.of(context).labelMedium.override(

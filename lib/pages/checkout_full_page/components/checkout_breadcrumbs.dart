@@ -2,11 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:baul_pandora/flutter_flow/flutter_flow_theme.dart';
 import 'package:baul_pandora/flutter_flow/flutter_flow_util.dart';
-import 'package:flutter_animate/flutter_animate.dart';
-import 'package:baul_pandora/flutter_flow/flutter_flow_animations.dart';
-import 'package:baul_pandora/components/gradient_button/gradient_button_widget.dart';
 import 'package:baul_pandora/index.dart';
 
+/// Encabezado limpio estilo Stitch para el Checkout con regreso al carrito y badge "Compra protegida".
 class CheckoutBreadcrumbs extends StatelessWidget {
   const CheckoutBreadcrumbs({
     super.key,
@@ -19,121 +17,75 @@ class CheckoutBreadcrumbs extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = FlutterFlowTheme.of(context);
+    final label = subPageName.trim().isNotEmpty && subPageName != 'Verificar'
+        ? subPageName
+        : 'Finalizar Compra';
+
     return Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(16.0, 12.0, 0.0, 0.0),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          mainAxisSize: MainAxisSize.max,
-          children: [
-            GradientButtonWidget(
-              action: () async {
-                context.pushNamed(MainHomePageWidget.routeName);
-              },
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+      child: Row(
+        children: [
+          OutlinedButton.icon(
+            onPressed: () {
+              if (Navigator.canPop(context)) {
+                context.safePop();
+              } else {
+                context.goNamed(MainHomePageWidget.routeName);
+              }
+            },
+            icon: const Icon(Icons.arrow_back_rounded, size: 16),
+            label: Text(
+              subPage == true ? 'Volver al carrito' : 'Volver',
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
             ),
-            if (subPage == true)
-              Padding(
-                padding: const EdgeInsetsDirectional.fromSTEB(12.0, 0.0, 4.0, 0.0),
-                child: Icon(
-                  Icons.chevron_right_rounded,
-                  color: FlutterFlowTheme.of(context).secondaryText,
-                  size: 16.0,
-                ),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: theme.primaryText,
+              backgroundColor: theme.secondaryBackground,
+              side: BorderSide(color: theme.alternate),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
               ),
-            if (subPage == true)
-              InkWell(
-                splashColor: Colors.transparent,
-                focusColor: Colors.transparent,
-                hoverColor: Colors.transparent,
-                highlightColor: Colors.transparent,
-                onTap: () async {
-                  context.safePop();
-                },
-                child: Container(
-                  height: 32.0,
-                  decoration: BoxDecoration(
-                    color: FlutterFlowTheme.of(context).alternate,
-                    borderRadius: BorderRadius.circular(12.0),
-                  ),
-                  alignment: const AlignmentDirectional(0.0, 0.0),
-                  child: Padding(
-                    padding: const EdgeInsetsDirectional.fromSTEB(16.0, 0.0, 16.0, 0.0),
-                    child: Text(
-                      valueOrDefault<String>(
-                        subPageName,
-                        'Nombre de la página',
-                      ),
-                      style: FlutterFlowTheme.of(context).labelMedium.override(
-                            font: GoogleFonts.inter(
-                              fontWeight: FlutterFlowTheme.of(context).labelMedium.fontWeight,
-                              fontStyle: FlutterFlowTheme.of(context).labelMedium.fontStyle,
-                            ),
-                            letterSpacing: 0.0,
-                            fontWeight: FlutterFlowTheme.of(context).labelMedium.fontWeight,
-                            fontStyle: FlutterFlowTheme.of(context).labelMedium.fontStyle,
-                          ),
-                    ),
-                  ),
-                ),
-              ),
-            Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(12.0, 0.0, 4.0, 0.0),
-              child: Icon(
-                Icons.chevron_right_rounded,
-                color: FlutterFlowTheme.of(context).secondaryText,
-                size: 16.0,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             ),
-            Container(
-              height: 32.0,
-              decoration: BoxDecoration(
-                color: FlutterFlowTheme.of(context).accent1,
-                borderRadius: BorderRadius.circular(12.0),
-                border: Border.all(
-                  color: FlutterFlowTheme.of(context).primary,
-                  width: 2.0,
-                ),
-              ),
-              alignment: const AlignmentDirectional(0.0, 0.0),
-              child: Padding(
-                padding: const EdgeInsetsDirectional.fromSTEB(16.0, 0.0, 16.0, 0.0),
-                child: Text(
-                  'Verificar',
-                  style: FlutterFlowTheme.of(context).bodyMedium.override(
-                        font: GoogleFonts.inter(
-                          fontWeight: FlutterFlowTheme.of(context).bodyMedium.fontWeight,
-                          fontStyle: FlutterFlowTheme.of(context).bodyMedium.fontStyle,
-                        ),
-                        letterSpacing: 0.0,
-                        fontWeight: FlutterFlowTheme.of(context).bodyMedium.fontWeight,
-                        fontStyle: FlutterFlowTheme.of(context).bodyMedium.fontStyle,
-                      ),
-                ),
-              ),
-            ),
-          ],
-        ).animateOnPageLoad(
-          AnimationInfo(
-            trigger: AnimationTrigger.onPageLoad,
-            effectsBuilder: () => [
-              VisibilityEffect(duration: 1.ms),
-              FadeEffect(
-                curve: Curves.easeInOut,
-                delay: 0.0.ms,
-                duration: 600.0.ms,
-                begin: 0.0,
-                end: 1.0,
-              ),
-              MoveEffect(
-                curve: Curves.easeInOut,
-                delay: 0.0.ms,
-                duration: 600.0.ms,
-                begin: const Offset(0.0, -70.0),
-                end: const Offset(0.0, 0.0),
-              ),
-            ],
           ),
-        ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: GoogleFonts.interTight(
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+                color: theme.primaryText,
+              ),
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: theme.successContainer,
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.lock_outline_rounded,
+                    size: 14, color: theme.onSuccessContainer),
+                const SizedBox(width: 5),
+                Text(
+                  'Compra protegida',
+                  style: GoogleFonts.inter(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: theme.onSuccessContainer,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

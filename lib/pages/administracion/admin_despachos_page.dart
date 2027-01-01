@@ -8,7 +8,9 @@ import 'package:baul_pandora/pages/administracion/components/admin_order_mini_ta
 import 'package:baul_pandora/pages/administracion/components/admin_order_details_modal.dart';
 
 class AdminDespachosPage extends StatefulWidget {
-  const AdminDespachosPage({super.key});
+  const AdminDespachosPage({super.key, this.embeddedInShell = false});
+
+  final bool embeddedInShell;
 
   static String routeName = 'adminDespachos';
   static String routePath = '/adminDespachos';
@@ -77,6 +79,74 @@ class _AdminDespachosPageState extends State<AdminDespachosPage> {
 
   @override
   Widget build(BuildContext context) {
+    final content = _isLoading
+        ? const Center(child: CircularProgressIndicator())
+        : Padding(
+            padding: const EdgeInsets.all(16.0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(0.0, 0.0, 0.0, 16.0),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Pedidos a Despachar',
+                        style: FlutterFlowTheme.of(context).headlineMedium,
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.refresh_rounded),
+                        tooltip: 'Actualizar despachos',
+                        onPressed: _fetchData,
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: SingleChildScrollView(
+                    child: _confirmedOrders.isEmpty
+                        ? const Center(
+                            child: Padding(
+                              padding: EdgeInsets.all(32.0),
+                              child: Text('No hay pedidos listos para despachar',
+                                  style: TextStyle(fontSize: 16)),
+                            ),
+                          )
+                        : AdminOrderMiniTable<PedidosRow>(
+                            title: 'Confirmados / Envíos',
+                            items: _confirmedOrders,
+                            columns: [
+                              AdminTableColumn(
+                                  header: 'Cliente',
+                                  getValue: (o) => o.nombreCliente ?? 'Sin nombre',
+                                  flex: 2),
+                              AdminTableColumn(
+                                  header: 'Dirección',
+                                  getValue: (o) =>
+                                      o.shippingAddress?.toString() ?? 'No asignada',
+                                  flex: 3),
+                              AdminTableColumn(
+                                  header: 'Total',
+                                  getValue: (o) =>
+                                      '\$${o.totalPrice?.toStringAsFixed(2) ?? '0.00'}',
+                                  flex: 1),
+                            ],
+                            actionButton:
+                                _buildActionButton(Icons.delivery_dining, Colors.blue),
+                            onActionPressed: _markAsDelivered,
+                            onOrderTap: (order) => _showOrderDetails(order),
+                          ),
+                  ),
+                ),
+              ],
+            ),
+          );
+
+    if (widget.embeddedInShell) {
+      return content;
+    }
+
     return Scaffold(
       key: scaffoldKey,
       backgroundColor: FlutterFlowTheme.of(context).primaryBackground,
@@ -86,48 +156,7 @@ class _AdminDespachosPageState extends State<AdminDespachosPage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const TopNavWidget(),
-            Expanded(
-              child: _isLoading 
-              ? const Center(child: CircularProgressIndicator())
-              : Padding(
-                padding: const EdgeInsets.all(16.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsetsDirectional.fromSTEB(0.0, 0.0, 0.0, 16.0),
-                      child: Text(
-                        'Pedidos a Despachar',
-                        style: FlutterFlowTheme.of(context).headlineMedium,
-                      ),
-                    ),
-                    Expanded(
-                      child: SingleChildScrollView(
-                        child: _confirmedOrders.isEmpty 
-                          ? const Center(
-                              child: Padding(
-                                padding: EdgeInsets.all(32.0),
-                                child: Text("No hay pedidos listos para despachar", style: TextStyle(fontSize: 16)),
-                              )
-                            )
-                          : AdminOrderMiniTable<PedidosRow>(
-                              title: 'Confirmados / Envíos',
-                              items: _confirmedOrders,
-                              columns: [
-                                AdminTableColumn(header: 'Cliente', getValue: (o) => o.nombreCliente ?? 'Sin nombre', flex: 2),
-                                AdminTableColumn(header: 'Dirección', getValue: (o) => o.shippingAddress?.toString() ?? 'No asignada', flex: 3),
-                                AdminTableColumn(header: 'Total', getValue: (o) => '\$${o.totalPrice?.toStringAsFixed(2) ?? '0.00'}', flex: 1),
-                              ],
-                              actionButton: _buildActionButton(Icons.delivery_dining, Colors.blue),
-                              onActionPressed: _markAsDelivered,
-                              onOrderTap: (order) => _showOrderDetails(order),
-                            ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+            Expanded(child: content),
           ],
         ),
       ),

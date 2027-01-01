@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
-import 'package:baul_pandora/flutter_flow/flutter_flow_theme.dart';
-import 'package:baul_pandora/components/top_nav/top_nav_widget.dart';
-import 'package:baul_pandora/pages/administracion/views/admin_store_dashboard_view.dart';
+import 'package:baul_pandora/pages/administracion/components/admin_shell.dart';
 
 class AdminDashboardPage extends StatefulWidget {
-  const AdminDashboardPage({super.key});
+  const AdminDashboardPage({
+    super.key,
+    this.initialSection = AdminSection.resumen,
+  });
+
+  final AdminSection initialSection;
 
   static String routeName = 'adminDashboard';
   static String routePath = '/adminDashboard';
@@ -14,23 +17,8 @@ class AdminDashboardPage extends StatefulWidget {
 }
 
 class _AdminDashboardPageState extends State<AdminDashboardPage> {
-  final scaffoldKey = GlobalKey<ScaffoldState>();
-
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      key: scaffoldKey,
-      backgroundColor: FlutterFlowTheme.of(context).primaryBackground,
-      body: const SafeArea(
-        child: Column(
-          children: [
-            TopNavWidget(),
-            Expanded(
-              child: AdminStoreDashboardView(),
-            ),
-          ],
-        ),
-      ),
-    );
+    return AdminShell(initialSection: widget.initialSection);
   }
 }

@@ -3,6 +3,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:baul_pandora/components/cached_product_image.dart';
 import 'package:baul_pandora/flutter_flow/flutter_flow_theme.dart';
 import 'package:baul_pandora/flutter_flow/nav/nav.dart';
+import 'package:baul_pandora/services/exchange_rate_service.dart';
 import 'package:baul_pandora/services/store_service.dart';
 import 'package:baul_pandora/services/store_theme_service.dart';
 
@@ -23,6 +24,7 @@ class _AdminStoreSettingsViewState extends State<AdminStoreSettingsView> {
 
   StoreData? _store;
   List<StorePaymentMethod> _paymentMethods = [];
+  double _liveBcvRate = 0.0;
 
   // Branding & Portada
   final _nameCtrl = TextEditingController();
@@ -32,6 +34,9 @@ class _AdminStoreSettingsViewState extends State<AdminStoreSettingsView> {
   final _bannerTitleCtrl = TextEditingController();
   final _bannerSubtitleCtrl = TextEditingController();
   final _shippingNoteCtrl = TextEditingController();
+  final _tasaManualCtrl = TextEditingController();
+  final _apartadoMinCtrl = TextEditingController();
+  final _apartadoDaysCtrl = TextEditingController();
 
   String? _logoUrl;
   String? _bannerUrl;
@@ -40,6 +45,10 @@ class _AdminStoreSettingsViewState extends State<AdminStoreSettingsView> {
   String _layoutPortada = 'clasico';
   bool _mostrarBanner = true;
   bool _mostrarCategorias = true;
+
+  // Tasa de cambio & doble moneda (2A)
+  String _tasaModo = 'bcv'; // 'bcv' (automática oficial por defecto) | 'manual'
+  bool _mostrarDobleMoneda = true;
 
   // Módulos y envíos
   bool _permiteInvitados = true;
@@ -77,13 +86,21 @@ class _AdminStoreSettingsViewState extends State<AdminStoreSettingsView> {
     _bannerTitleCtrl.dispose();
     _bannerSubtitleCtrl.dispose();
     _shippingNoteCtrl.dispose();
+    _tasaManualCtrl.dispose();
+    _apartadoMinCtrl.dispose();
+    _apartadoDaysCtrl.dispose();
     super.dispose();
   }
 
   Future<void> _loadData() async {
     setState(() => _isLoading = true);
     try {
-      final store = await StoreService.instance.getMyStore();
+      final results = await Future.wait([
+        StoreService.instance.getMyStore(),
+        ExchangeRateService.instance.getBcvRate(),
+      ]);
+      final store = results[0] as StoreData?;
+      _liveBcvRate = results[1] as double;
       _store = store;
       if (store != null) {
         _nameCtrl.text = store.nombre;
@@ -99,6 +116,14 @@ class _AdminStoreSettingsViewState extends State<AdminStoreSettingsView> {
         _bannerSubtitleCtrl.text = store.subtituloBanner;
         _mostrarBanner = store.mostrarBanner;
         _mostrarCategorias = store.mostrarCategorias;
+
+        _tasaModo = store.tasaModo;
+        _mostrarDobleMoneda = store.mostrarDobleMoneda;
+        _tasaManualCtrl.text = store.tasaManual > 0
+            ? store.tasaManual.toStringAsFixed(2)
+            : (_liveBcvRate > 0 ? _liveBcvRate.toStringAsFixed(2) : '');
+        _apartadoMinCtrl.text = store.apartadoReservaMinima.toStringAsFixed(2);
+        _apartadoDaysCtrl.text = '${store.apartadoPlazoDias}';
 
         _permiteInvitados = store.permiteInvitados;
         _permiteApartados = store.permiteApartados;
@@ -193,8 +218,49 @@ class _AdminStoreSettingsViewState extends State<AdminStoreSettingsView> {
       return;
     }
 
+    final manualRate =
+        double.tryParse(_tasaManualCtrl.text.trim().replaceAll(',', '.')) ?? 0.0;
+    if (_tasaModo == 'manual' && manualRate <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Ingresa una tasa manual válida mayor a 0.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
+    final apartadoMin =
+        double.tryParse(_apartadoMinCtrl.text.trim().replaceAll(',', '.')) ??
+            2.0;
+    final apartadoDays =
+        (int.tryParse(_apartadoDaysCtrl.text.trim()) ?? 7).clamp(1, 90);
+
     setState(() => _isSaving = true);
     try {
+      final mergedAppearance =
+          Map<String, dynamic>.from(_store!.configApariencia)
+            ..addAll({
+              'layout_portada': _layoutPortada,
+              'titulo_banner': _bannerTitleCtrl.text.trim(),
+              'subtitulo_banner': _bannerSubtitleCtrl.text.trim(),
+              'mostrar_banner': _mostrarBanner,
+              'mostrar_categorias': _mostrarCategorias,
+              'tasa_modo': _tasaModo,
+              'tasa_manual': _tasaModo == 'manual' ? manualRate : 0.0,
+              'mostrar_doble_moneda': _mostrarDobleMoneda,
+              'apartado_reserva_minima': apartadoMin > 0 ? apartadoMin : 2.0,
+              'apartado_plazo_dias': apartadoDays,
+            });
+
+      final mergedShipping = Map<String, dynamic>.from(_store!.reglasEnvio)
+        ..addAll({
+          'delivery_local': _deliveryLocal,
+          'envio_nacional': _envioNacional,
+          'retiro_tienda': _retiroTienda,
+          'nota_envio': _shippingNoteCtrl.text.trim(),
+        });
+
       final updated = await StoreService.instance.updateStoreSettings(
         storeId: _store!.id,
         nombre: _nameCtrl.text.trim(),
@@ -210,19 +276,8 @@ class _AdminStoreSettingsViewState extends State<AdminStoreSettingsView> {
         whatsappActivo: _whatsappActivo,
         wooHabilitado: _wooHabilitado,
         shopifyHabilitado: _store!.isPro ? _shopifyHabilitado : false,
-        configApariencia: {
-          'layout_portada': _layoutPortada,
-          'titulo_banner': _bannerTitleCtrl.text.trim(),
-          'subtitulo_banner': _bannerSubtitleCtrl.text.trim(),
-          'mostrar_banner': _mostrarBanner,
-          'mostrar_categorias': _mostrarCategorias,
-        },
-        reglasEnvio: {
-          'delivery_local': _deliveryLocal,
-          'envio_nacional': _envioNacional,
-          'retiro_tienda': _retiroTienda,
-          'nota_envio': _shippingNoteCtrl.text.trim(),
-        },
+        configApariencia: mergedAppearance,
+        reglasEnvio: mergedShipping,
       );
       if (updated != null && mounted) {
         setState(() => _store = updated);
@@ -914,11 +969,220 @@ class _AdminStoreSettingsViewState extends State<AdminStoreSettingsView> {
   }
 
   Widget _buildPaymentsTab(FlutterFlowTheme theme, bool canManage) {
+    final canConfigStore =
+        AppStateNotifier.instance.hasPermission('configurar_tienda');
+
     return SingleChildScrollView(
       padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // 1) Card Stitch: Tasa de cambio y doble moneda
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: theme.secondaryBackground,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: theme.alternate),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 8,
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.currency_exchange_rounded,
+                            size: 20, color: theme.platformPrimary),
+                        const SizedBox(width: 8),
+                        Text(
+                          'Tasa de cambio y doble moneda',
+                          style: theme.titleMedium
+                              .override(fontWeight: FontWeight.bold),
+                        ),
+                      ],
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: theme.successContainer,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        'BCV hoy: Bs. ${ExchangeRateService.formatRate(_liveBcvRate)}',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: theme.onSuccessContainer,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final wide = constraints.maxWidth >= 560;
+                    final bcvCard = _buildRateOptionCard(
+                      theme: theme,
+                      selected: _tasaModo == 'bcv',
+                      title: 'Tasa oficial BCV automática (Recomendada)',
+                      subtitle:
+                          'Se sincroniza automáticamente desde la API oficial a Bs. ${ExchangeRateService.formatRate(_liveBcvRate)} por dólar.',
+                      onTap: canConfigStore
+                          ? () => setState(() => _tasaModo = 'bcv')
+                          : null,
+                    );
+                    final manualCard = _buildRateOptionCard(
+                      theme: theme,
+                      selected: _tasaModo == 'manual',
+                      title: 'Tasa personalizada manual (Opcional)',
+                      subtitle:
+                          'Úsala solo si deseas fijar una tasa propia en tu tienda.',
+                      onTap: canConfigStore
+                          ? () => setState(() => _tasaModo = 'manual')
+                          : null,
+                    );
+                    return wide
+                        ? Row(
+                            children: [
+                              Expanded(child: bcvCard),
+                              const SizedBox(width: 12),
+                              Expanded(child: manualCard),
+                            ],
+                          )
+                        : Column(
+                            children: [
+                              bcvCard,
+                              const SizedBox(height: 10),
+                              manualCard,
+                            ],
+                          );
+                  },
+                ),
+                if (_tasaModo == 'manual') ...[
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _tasaManualCtrl,
+                    enabled: canConfigStore,
+                    keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
+                    decoration: InputDecoration(
+                      labelText: 'Tasa manual fija (Bs. por \$1 USD)',
+                      hintText: 'Ej: 38.50',
+                      prefixIcon: const Icon(Icons.edit_outlined, size: 18),
+                      filled: true,
+                      fillColor: theme.primaryBackground,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                  ),
+                ],
+                const Divider(height: 24),
+                SwitchListTile.adaptive(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text(
+                    'Mostrar precios en USD y Bs. simultáneamente',
+                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+                  ),
+                  subtitle: Text(
+                    'Tus clientes verán ambas monedas en catálogo, carrito y checkout.',
+                    style: TextStyle(fontSize: 12, color: theme.secondaryText),
+                  ),
+                  value: _mostrarDobleMoneda,
+                  activeColor: theme.platformPrimary,
+                  onChanged: canConfigStore
+                      ? (v) => setState(() => _mostrarDobleMoneda = v)
+                      : null,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+
+          // 2) Card Stitch: Reglas de Apartado configurables
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: theme.secondaryBackground,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: theme.alternate),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SwitchListTile.adaptive(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(
+                    'Reglas de Apartado',
+                    style: theme.titleMedium
+                        .override(fontWeight: FontWeight.bold),
+                  ),
+                  subtitle: Text(
+                    'Permite a tus clientes reservar productos con un abono inicial.',
+                    style: TextStyle(fontSize: 12, color: theme.secondaryText),
+                  ),
+                  value: _permiteApartados,
+                  activeColor: theme.platformPrimary,
+                  onChanged: canConfigStore
+                      ? (v) => setState(() => _permiteApartados = v)
+                      : null,
+                ),
+                if (_permiteApartados) ...[
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _apartadoMinCtrl,
+                          enabled: canConfigStore,
+                          keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true),
+                          decoration: InputDecoration(
+                            labelText: 'Reserva mínima (\$ USD / ud)',
+                            hintText: '2.00',
+                            filled: true,
+                            fillColor: theme.primaryBackground,
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: TextField(
+                          controller: _apartadoDaysCtrl,
+                          enabled: canConfigStore,
+                          keyboardType: TextInputType.number,
+                          decoration: InputDecoration(
+                            labelText: 'Plazo máximo (días)',
+                            hintText: '7',
+                            filled: true,
+                            fillColor: theme.primaryBackground,
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 18),
+
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
@@ -952,6 +1216,13 @@ class _AdminStoreSettingsViewState extends State<AdminStoreSettingsView> {
                   onPressed: () => _openPaymentMethodModal(),
                   icon: const Icon(Icons.add_rounded, size: 18),
                   label: const Text('Agregar método'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: theme.platformPrimary,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10)),
+                  ),
                 ),
             ],
           ),
@@ -1068,9 +1339,35 @@ class _AdminStoreSettingsViewState extends State<AdminStoreSettingsView> {
                           icon: const Icon(Icons.delete_outline_rounded,
                               size: 20, color: Colors.redAccent),
                           onPressed: () async {
-                            final ok = await StoreService.instance
-                                .deleteStorePaymentMethod(m.id, _store!.id);
-                            if (ok) await _loadData();
+                            final confirm = await showDialog<bool>(
+                              context: context,
+                              builder: (ctx) => AlertDialog(
+                                title: const Text('Eliminar método de pago'),
+                                content: Text(
+                                    '¿Seguro que deseas eliminar "${m.etiqueta}"?'),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () =>
+                                        Navigator.of(ctx).pop(false),
+                                    child: const Text('Cancelar'),
+                                  ),
+                                  ElevatedButton(
+                                    onPressed: () =>
+                                        Navigator.of(ctx).pop(true),
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: theme.error,
+                                      foregroundColor: Colors.white,
+                                    ),
+                                    child: const Text('Eliminar'),
+                                  ),
+                                ],
+                              ),
+                            );
+                            if (confirm == true) {
+                              final ok = await StoreService.instance
+                                  .deleteStorePaymentMethod(m.id, _store!.id);
+                              if (ok) await _loadData();
+                            }
                           },
                         ),
                       ],
@@ -1078,6 +1375,65 @@ class _AdminStoreSettingsViewState extends State<AdminStoreSettingsView> {
                   ),
                 )),
         ],
+      ),
+    );
+  }
+
+  Widget _buildRateOptionCard({
+    required FlutterFlowTheme theme,
+    required bool selected,
+    required String title,
+    required String subtitle,
+    VoidCallback? onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: selected
+              ? theme.platformPrimary.withValues(alpha: 0.08)
+              : theme.primaryBackground,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: selected ? theme.platformPrimary : theme.alternate,
+            width: selected ? 1.8 : 1.0,
+          ),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(
+              selected
+                  ? Icons.radio_button_checked_rounded
+                  : Icons.radio_button_unchecked_rounded,
+              size: 20,
+              color: selected ? theme.platformPrimary : theme.secondaryText,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      color: theme.primaryText,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    subtitle,
+                    style: TextStyle(fontSize: 12, color: theme.secondaryText),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

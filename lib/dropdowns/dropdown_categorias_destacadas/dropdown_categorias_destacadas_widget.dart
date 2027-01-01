@@ -159,9 +159,14 @@ class _DropdownCategoriasDestacadasWidgetState
                 child: Padding(
                   padding: const EdgeInsetsDirectional.fromSTEB(0.0, 0.0, 0.0, 20.0),
                   child: FutureBuilder<List<CategoriasRow>>(
-                    future: CategoriasTable().queryRows(
-                      queryFn: (q) => q,
-                    ),
+                    future: FFAppState().activeStoreId.isEmpty
+                        ? Future.value(<CategoriasRow>[])
+                        : CategoriasTable().queryRows(
+                            queryFn: (q) => q
+                                .eq('tienda_id', FFAppState().activeStoreId)
+                                .eq('activo', true)
+                                .order('nombre', ascending: true),
+                          ),
                     builder: (context, snapshot) {
                       // Customize what your widget looks like when it's loading.
                       if (snapshot.hasError) {
